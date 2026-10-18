@@ -1,0 +1,104 @@
+package rooms
+
+import (
+	"house-rental/middleware"
+	"house-rental/utils"
+
+	"github.com/gin-gonic/gin"
+)
+
+type Handler struct {
+	svc *Service
+}
+
+func NewHandler(svc *Service) *Handler {
+	return &Handler{svc: svc}
+}
+
+// GET /properties/:id/rooms  — public
+func (h *Handler) ListByProperty(c *gin.Context) {
+	list, err := h.svc.ListByProperty(c.Param("id"))
+	if err != nil {
+		utils.InternalServerError(c, "Failed to fetch rooms")
+		return
+	}
+	if list == nil {
+		list = []Room{}
+	}
+	utils.OK(c, "Rooms fetched", list)
+}
+
+// GET /properties/:id/rooms/summary  — public
+func (h *Handler) GetSummary(c *gin.Context) {
+	sum, err := h.svc.GetSummary(c.Param("id"))
+	if err != nil {
+		utils.InternalServerError(c, "Failed to fetch summary")
+		return
+	}
+	utils.OK(c, "Room summary", sum)
+}
+
+// GET /rooms/:roomId  — public
+func (h *Handler) GetByID(c *gin.Context) {
+	room, err := h.svc.GetByID(c.Param("roomId"))
+	if err != nil {
+		utils.NotFound(c, err.Error())
+		return
+	}
+	utils.OK(c, "Room fetched", room)
+}
+
+// POST /properties/:id/rooms  — sub_admin / super_admin
+func (h *Handler) Create(c *gin.Context) {
+	var req CreateRoomRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.BadRequest(c, err.Error())
+		return
+	}
+	room, err := h.svc.Create(c.Param("id"), req)
+	if err != nil {
+		utils.BadRequest(c, err.Error())
+		return
+	}
+	utils.Created(c, "Room created", room)
+}
+
+// PUT /rooms/:roomId  — sub_admin / super_admin
+func (h *Handler) Update(c *gin.Context) {
+	var req UpdateRoomRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.BadRequest(c, err.Error())
+		return
+	}
+	room, err := h.svc.Update(c.Param("roomId"), req)
+	if err != nil {
+		utils.BadRequest(c, err.Error())
+		return
+	}
+	utils.OK(c, "Room updated", room)
+}
+
+// DELETE /rooms/:roomId  — sub_admin / super_admin
+func (h *Handler) Delete(c *gin.Context) {
+	if err := h.svc.Delete(c.Param("roomId")); err != nil {
+		utils.BadRequest(c, err.Error())
+		return
+	}
+	utils.OK(c, "Room deleted", nil)
+}
+
+func RegisterRoutes(r *gin.RouterGroup, h *Handler) {
+	// Public
+	r.GET("/properties/:id/rooms", h.ListByProperty)
+	r.GET("/properties/:id/rooms/summary", h.GetSummary)
+	r.GET("/rooms/:roomId", h.GetByID)
+
+	// Admin
+	admin := r.Group("")
+	admin.Use(middleware.Authenticate(), middleware.RequireRoles("super_admin", "sub_admin"))
+	{
+		admin.POST("/properties/:id/rooms", h.Create)
+		admin.PUT("/rooms/:roomId", h.Update)
+		admin.DELETE("/rooms/:roomId", h.Delete)
+	}
+}

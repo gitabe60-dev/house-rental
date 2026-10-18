@@ -1,0 +1,377 @@
+package payments
+
+import (
+	"database/sql"
+	"errors"
+	"fmt"
+	"house-rental/utils"
+	"strings"
+	"time"
+)
+
+type Service struct {
+	db *sql.DB
+}
+
+func NewService(db *sql.DB) *Service {
+	return &Service{db: db}
+}
+
+// ─── Submit Payment ───────────────────────────────────────────────────────────
+
+func (s *Service) Submit(req SubmitPaymentRequest, screenshotURL, screenshotHash, userID string) (*Payment, error) {
+	// Validate booking belongs to user and is in pending state
+	var bookingUserID, bookingStatus string
+	var totalAmount float64
+	var currency string
+	err := s.db.QueryRow(
+		`SELECT user_id, status, total_amount, currency FROM bookings WHERE id=$1`,
+		req.BookingID,
+	).Scan(&bookingUserID, &bookingStatus, &totalAmount, &currency)
+	if err == sql.ErrNoRows {
+		return nil, errors.New("booking not found")
+	}
+	if bookingUserID != userID {
+		return nil, errors.New("this booking does not belong to you")
+	}
+	if bookingStatus == "cancelled" || bookingStatus == "rejected" {
+		return nil, fmt.Errorf("cannot pay for a %s booking", bookingStatus)
+	}
+
+	// Check for duplicate transaction ID on same booking
+	var dupExists bool
+	_ = s.db.QueryRow(
+		`SELECT EXISTS(SELECT 1 FROM payments WHERE booking_id=$1 AND transaction_id=$2)`,
+		req.BookingID, req.TransactionID,
+	).Scan(&dupExists)
+	if dupExists {
+		return nil, errors.New("transaction ID already submitted for this booking")
+	}
+
+	// Check if a verified payment already exists
+	var verifiedExists bool
+	_ = s.db.QueryRow(
+		`SELECT EXISTS(SELECT 1 FROM payments WHERE booking_id=$1 AND status='verified')`,
+		req.BookingID,
+	).Scan(&verifiedExists)
+	if verifiedExists {
+		return nil, errors.New("this booking already has a verified payment")
+	}
+
+	var paymentDate interface{}
+	if req.PaymentDate != "" {
+		if t, err := time.Parse("2006-01-02", req.PaymentDate); err == nil {
+			paymentDate = t
+		}
+	}
+
+	code := utils.GenerateCode("PAY")
+
+	var id string
+	err = s.db.QueryRow(`
+		INSERT INTO payments (
+			payment_code, booking_id, user_id, method, amount, currency,
+			transaction_id, screenshot_url, screenshot_hash,
+			payer_name, payer_phone, payment_date, notes, status
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending')
+		RETURNING id`,
+		code, req.BookingID, userID, req.Method, totalAmount, currency,
+		req.TransactionID, screenshotURL, screenshotHash,
+		req.PayerName, req.PayerPhone, paymentDate, req.Notes,
+	).Scan(&id)
+	if err != nil {
+		return nil, fmt.Errorf("failed to submit payment: %w", err)
+	}
+
+	// Create notification for admins (fire-and-forget)
+	_, _ = s.db.Exec(`
+		INSERT INTO notifications (user_id, type, title, message, reference_id)
+		SELECT id, 'payment_submitted',
+		       'New Payment Submitted',
+		       'A payment screenshot has been submitted for review.',
+		       $1::uuid
+		FROM users WHERE role IN ('super_admin','sub_admin') AND is_active=TRUE
+		LIMIT 5`, id)
+
+	return s.GetByID(id, userID, "user")
+}
+
+// ─── Get By ID ────────────────────────────────────────────────────────────────
+
+func (s *Service) GetByID(id, actorID, actorRole string) (*Payment, error) {
+	p := &Payment{}
+	var (
+		userName, userEmail, bookingCode       sql.NullString
+		propTitle, propType, cityName          sql.NullString
+		payerName, payerPhone, notes           sql.NullString
+		verifiedBy, verifierName, rejectReason sql.NullString
+		paymentDate, verifiedAt, refundedAt    sql.NullTime
+		refundAmount                           sql.NullFloat64
+	)
+
+	err := s.db.QueryRow(`
+		SELECT pay.id, pay.payment_code,
+		       pay.booking_id, b.booking_code,
+		       pay.user_id, u.full_name, u.email,
+		       p.title, p.property_type::text, c.name,
+		       pay.method::text, pay.amount, pay.currency,
+		       pay.transaction_id, pay.screenshot_url,
+		       pay.payer_name, pay.payer_phone, pay.payment_date, pay.notes,
+		       pay.status::text,
+		       pay.verified_by, vu.full_name,
+		       pay.verified_at, pay.rejection_reason,
+		       pay.refund_amount, pay.refunded_at,
+		       pay.created_at
+		FROM payments pay
+		JOIN bookings b ON b.id=pay.booking_id
+		JOIN users u ON u.id=pay.user_id
+		JOIN properties p ON p.id=b.property_id
+		JOIN cities c ON c.id=p.city_id
+		LEFT JOIN users vu ON vu.id=pay.verified_by
+		WHERE pay.id=$1`, id,
+	).Scan(
+		&p.ID, &p.PaymentCode,
+		&p.BookingID, &bookingCode,
+		&p.UserID, &userName, &userEmail,
+		&propTitle, &propType, &cityName,
+		&p.Method, &p.Amount, &p.Currency,
+		&p.TransactionID, &p.ScreenshotURL,
+		&payerName, &payerPhone, &paymentDate, &notes,
+		&p.Status,
+		&verifiedBy, &verifierName,
+		&verifiedAt, &rejectReason,
+		&refundAmount, &refundedAt,
+		&p.CreatedAt,
+	)
+	if err == sql.ErrNoRows {
+		return nil, errors.New("payment not found")
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	p.BookingCode = bookingCode.String
+	p.UserName = userName.String
+	p.UserEmail = userEmail.String
+	p.PropertyTitle = propTitle.String
+	p.PropertyType = propType.String
+	p.CityName = cityName.String
+	p.PayerName = payerName.String
+	p.PayerPhone = payerPhone.String
+	p.Notes = notes.String
+	p.VerifiedBy = verifiedBy.String
+	p.VerifierName = verifierName.String
+	p.RejectionReason = rejectReason.String
+	if paymentDate.Valid {
+		p.PaymentDate = &paymentDate.Time
+	}
+	if verifiedAt.Valid {
+		p.VerifiedAt = &verifiedAt.Time
+	}
+	if refundAmount.Valid {
+		p.RefundAmount = &refundAmount.Float64
+	}
+	if refundedAt.Valid {
+		p.RefundedAt = &refundedAt.Time
+	}
+
+	return p, nil
+}
+
+// ─── List ─────────────────────────────────────────────────────────────────────
+
+func (s *Service) List(f PaymentListFilter) ([]Payment, int, error) {
+	conds := []string{"pay.id IS NOT NULL"}
+	args := []interface{}{}
+	idx := 1
+
+	if f.UserID != "" {
+		conds = append(conds, fmt.Sprintf("pay.user_id=$%d", idx))
+		args = append(args, f.UserID)
+		idx++
+	}
+	if f.OwnerID != "" {
+		conds = append(conds, fmt.Sprintf("b.owner_id=$%d", idx))
+		args = append(args, f.OwnerID)
+		idx++
+	}
+	if f.SubAdminID != "" {
+		conds = append(conds, fmt.Sprintf("b.sub_admin_id=$%d", idx))
+		args = append(args, f.SubAdminID)
+		idx++
+	}
+	if f.CityID != "" {
+		conds = append(conds, fmt.Sprintf("p.city_id=$%d", idx))
+		args = append(args, f.CityID)
+		idx++
+	}
+	if f.Status != "" {
+		conds = append(conds, fmt.Sprintf("pay.status=$%d", idx))
+		args = append(args, f.Status)
+		idx++
+	}
+	if f.Method != "" {
+		conds = append(conds, fmt.Sprintf("pay.method=$%d", idx))
+		args = append(args, f.Method)
+		idx++
+	}
+
+	where := "WHERE " + strings.Join(conds, " AND ")
+
+	var total int
+	_ = s.db.QueryRow(fmt.Sprintf(`
+		SELECT COUNT(*) FROM payments pay
+		JOIN bookings b ON b.id=pay.booking_id
+		JOIN properties p ON p.id=b.property_id
+		%s`, where), args...).Scan(&total)
+
+	if f.Page < 1 {
+		f.Page = 1
+	}
+	if f.PerPage < 1 {
+		f.PerPage = 10
+	}
+	offset := (f.Page - 1) * f.PerPage
+	args = append(args, f.PerPage, offset)
+
+	rows, err := s.db.Query(fmt.Sprintf(`
+		SELECT pay.id, pay.payment_code,
+		       pay.booking_id, b.booking_code,
+		       pay.user_id, u.full_name, u.email,
+		       p.title, p.property_type::text, c.name,
+		       pay.method::text, pay.amount, pay.currency,
+		       pay.transaction_id, pay.screenshot_url,
+		       pay.status::text, pay.created_at
+		FROM payments pay
+		JOIN bookings b ON b.id=pay.booking_id
+		JOIN users u ON u.id=pay.user_id
+		JOIN properties p ON p.id=b.property_id
+		JOIN cities c ON c.id=p.city_id
+		%s ORDER BY pay.created_at DESC
+		LIMIT $%d OFFSET $%d`, where, idx, idx+1), args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	var list []Payment
+	for rows.Next() {
+		pay := Payment{}
+		var bookCode, uName, uEmail, pTitle, pType, cityName sql.NullString
+		if err := rows.Scan(
+			&pay.ID, &pay.PaymentCode,
+			&pay.BookingID, &bookCode,
+			&pay.UserID, &uName, &uEmail,
+			&pTitle, &pType, &cityName,
+			&pay.Method, &pay.Amount, &pay.Currency,
+			&pay.TransactionID, &pay.ScreenshotURL,
+			&pay.Status, &pay.CreatedAt,
+		); err != nil {
+			continue
+		}
+		pay.BookingCode = bookCode.String
+		pay.UserName = uName.String
+		pay.UserEmail = uEmail.String
+		pay.PropertyTitle = pTitle.String
+		pay.PropertyType = pType.String
+		pay.CityName = cityName.String
+		list = append(list, pay)
+	}
+	return list, total, nil
+}
+
+// ─── Verify / Reject ──────────────────────────────────────────────────────────
+
+func (s *Service) Verify(paymentID, verifierID string, req VerifyPaymentRequest) (*Payment, error) {
+	// Get payment
+	var bookingID, currentStatus string
+	err := s.db.QueryRow(
+		`SELECT booking_id, status FROM payments WHERE id=$1`, paymentID,
+	).Scan(&bookingID, &currentStatus)
+	if err == sql.ErrNoRows {
+		return nil, errors.New("payment not found")
+	}
+	if currentStatus == "verified" {
+		return nil, errors.New("payment already verified")
+	}
+
+	newPayStatus := "verified"
+	if req.Action == "rejected" {
+		newPayStatus = "rejected"
+	} else if req.Action == "flagged" {
+		newPayStatus = "under_review"
+	}
+
+	now := time.Now()
+	_, err = s.db.Exec(`
+		UPDATE payments SET
+			status=$1,
+			verified_by=$2,
+			verified_at=$3,
+			rejection_reason=COALESCE(NULLIF($4,''), rejection_reason)
+		WHERE id=$5`,
+		newPayStatus, verifierID, now, req.Remarks, paymentID,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	// Log verification
+	_, _ = s.db.Exec(`
+		INSERT INTO payment_verifications (payment_id, verifier_id, action, remarks)
+		VALUES ($1,$2,$3,$4)`,
+		paymentID, verifierID, req.Action, req.Remarks,
+	)
+
+	// If approved → confirm booking and notify user
+	if req.Action == "approved" {
+		_, _ = s.db.Exec(`
+			UPDATE bookings SET status='confirmed', confirmed_at=NOW()
+			WHERE id=$1`, bookingID)
+
+		// Get user_id from booking
+		var bookerID string
+		_ = s.db.QueryRow(`SELECT user_id FROM bookings WHERE id=$1`, bookingID).Scan(&bookerID)
+
+		_, _ = s.db.Exec(`
+			INSERT INTO notifications (user_id, type, title, message, reference_id)
+			VALUES ($1,'payment_verified','Payment Verified','Your payment has been verified and your booking is confirmed.',$2::uuid)`,
+			bookerID, paymentID)
+	}
+
+	// If rejected → notify user
+	if req.Action == "rejected" {
+		var bookerID string
+		_ = s.db.QueryRow(`SELECT user_id FROM bookings WHERE id=$1`, bookingID).Scan(&bookerID)
+
+		_, _ = s.db.Exec(`
+			INSERT INTO notifications (user_id, type, title, message, reference_id)
+			VALUES ($1,'payment_rejected','Payment Rejected','Your payment was rejected. Reason: ' || $2,$3::uuid)`,
+			bookerID, req.Remarks, paymentID)
+	}
+
+	return s.GetByID(paymentID, verifierID, "sub_admin")
+}
+
+// ─── Verifications Log ────────────────────────────────────────────────────────
+
+func (s *Service) GetVerifications(paymentID string) ([]PaymentVerification, error) {
+	rows, err := s.db.Query(`
+		SELECT pv.id, pv.payment_id, pv.verifier_id, u.full_name, pv.action,
+		       COALESCE(pv.remarks,''), pv.created_at
+		FROM payment_verifications pv
+		JOIN users u ON u.id=pv.verifier_id
+		WHERE pv.payment_id=$1 ORDER BY pv.created_at DESC`, paymentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var list []PaymentVerification
+	for rows.Next() {
+		v := PaymentVerification{}
+		_ = rows.Scan(&v.ID, &v.PaymentID, &v.VerifierID, &v.VerifierName, &v.Action, &v.Remarks, &v.CreatedAt)
+		list = append(list, v)
+	}
+	return list, nil
+}
