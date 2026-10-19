@@ -1,102 +1,89 @@
 import { useLocation, Link } from "react-router-dom";
-import { CheckCircle, Download, Home, CalendarCheck } from "lucide-react";
+import { CheckCircle, CalendarCheck, Home, Download, Clock } from "lucide-react";
 import { formatETB, formatDate } from "../../utils/helpers";
 
 export default function PaymentSuccessPage() {
   const { state } = useLocation();
-  const { payment, booking } = state || {};
+  const { payment, booking, property, room } = state || {};
 
   const handlePrint = () => window.print();
 
+  if (!payment || !booking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <p className="text-gray-500 mb-4">No payment data found.</p>
+          <Link to="/" className="btn-primary"><Home size={16} /> Go Home</Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="page-container py-16">
-      <div className="max-w-md mx-auto">
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center py-10 p-4">
+      <div className="max-w-md w-full space-y-4">
 
         {/* Success Card */}
         <div className="card p-8 text-center">
           <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-5">
-            <CheckCircle size={40} className="text-green-600" />
+            <CheckCircle size={42} className="text-green-500" />
           </div>
-
           <h1 className="text-2xl font-black text-gray-900 mb-2">Payment Submitted!</h1>
-          <p className="text-gray-500 text-sm mb-6">
-            Your payment is under review. You will be notified once it's verified by our admin team.
+          <p className="text-gray-500 text-sm">
+            Your payment is under review. We'll notify you once it's verified — usually within 24 hours.
           </p>
+        </div>
 
-          {/* Summary */}
-          <div className="bg-gray-50 rounded-2xl p-4 text-left space-y-3 text-sm mb-6" id="payment-receipt">
-            <h3 className="font-bold text-gray-800 text-center mb-3">Payment Receipt</h3>
-            {payment && (
-              <>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Payment Code</span>
-                  <span className="font-mono font-semibold text-primary-700">{payment.payment_code}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Method</span>
-                  <span className="capitalize font-medium">{payment.method?.replace("_", " ")}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Amount</span>
-                  <span className="font-bold text-primary-700 text-lg">{formatETB(payment.amount)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Transaction ID</span>
-                  <span className="font-mono text-xs break-all text-right max-w-[160px]">{payment.transaction_id}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Status</span>
-                  <span className="badge badge-yellow">⏳ Pending Review</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Submitted</span>
-                  <span>{formatDate(payment.created_at)}</span>
-                </div>
-              </>
-            )}
-            {booking && (
-              <>
-                <div className="border-t border-gray-200 pt-3">
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Booking Code</span>
-                    <span className="font-mono font-semibold">{booking.booking_code}</span>
-                  </div>
-                  <div className="flex justify-between mt-2">
-                    <span className="text-gray-500">Property</span>
-                    <span className="font-medium truncate max-w-[180px] text-right">{booking.property_title}</span>
-                  </div>
-                  <div className="flex justify-between mt-2">
-                    <span className="text-gray-500">Dates</span>
-                    <span>{booking.check_in_date} → {booking.check_out_date}</span>
-                  </div>
-                </div>
-              </>
-            )}
+        {/* Receipt */}
+        <div className="card p-5" id="receipt">
+          <h2 className="font-bold text-gray-800 mb-4 text-center">Payment Receipt</h2>
+          <div className="space-y-3 text-sm">
+            {[
+              ["Payment Code",   payment.payment_code, "font-mono font-bold text-primary-700"],
+              ["Booking Code",   booking.booking_code, "font-mono"],
+              ["Property",       booking.property_title, "font-medium"],
+              room && ["Room",   `Room ${room.room_number} (${room.room_type?.replace("_", " ")})`, ""],
+              ["Method",         payment.method?.replace("_", " "), "capitalize"],
+              ["Amount",         formatETB(payment.amount), "font-black text-primary-700 text-lg"],
+              ["Transaction ID", payment.transaction_id, "font-mono text-xs break-all"],
+              ["Submitted",      formatDate(payment.created_at), ""],
+            ].filter(Boolean).map(([label, value, cls]) => (
+              <div key={label} className="flex items-start justify-between gap-4">
+                <span className="text-gray-500 flex-shrink-0">{label}</span>
+                <span className={`text-right ${cls}`}>{value}</span>
+              </div>
+            ))}
+            <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+              <span className="text-gray-500">Status</span>
+              <span className="flex items-center gap-1.5 bg-amber-100 text-amber-700 text-xs font-bold px-3 py-1 rounded-full">
+                <Clock size={11} /> Pending Verification
+              </span>
+            </div>
           </div>
+        </div>
 
-          {/* What's Next */}
-          <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-xs text-blue-700 text-left mb-6">
-            <p className="font-semibold mb-1">What happens next?</p>
-            <ol className="space-y-1 list-decimal list-inside">
-              <li>Admin reviews your payment screenshot</li>
-              <li>You receive a notification once verified (usually within 24h)</li>
-              <li>Your booking is confirmed automatically</li>
-            </ol>
-          </div>
+        {/* What happens next */}
+        <div className="card p-5 bg-blue-50 border border-blue-200">
+          <p className="font-bold text-blue-900 text-sm mb-3">⏳ What Happens Next?</p>
+          <ol className="text-sm text-blue-800 space-y-2">
+            <li className="flex items-start gap-2"><span className="font-bold text-blue-600 flex-shrink-0">1.</span> Admin reviews your payment screenshot</li>
+            <li className="flex items-start gap-2"><span className="font-bold text-blue-600 flex-shrink-0">2.</span> You'll receive a notification on approval (within 24h)</li>
+            <li className="flex items-start gap-2"><span className="font-bold text-blue-600 flex-shrink-0">3.</span> Your booking is confirmed automatically</li>
+          </ol>
+        </div>
 
-          {/* Actions */}
-          <div className="space-y-3">
-            <button onClick={handlePrint}
-              className="btn-secondary w-full justify-center">
-              <Download size={16} /> Download Receipt
-            </button>
-            <Link to="/dashboard/bookings" className="btn-primary w-full justify-center">
-              <CalendarCheck size={16} /> View My Bookings
-            </Link>
-            <Link to="/" className="btn-ghost w-full justify-center text-sm text-gray-500">
-              <Home size={14} /> Back to Home
-            </Link>
-          </div>
+        {/* Actions */}
+        <div className="space-y-3">
+          <button onClick={handlePrint}
+            className="btn-secondary w-full justify-center">
+            <Download size={16} /> Download Receipt
+          </button>
+          <Link to="/dashboard/bookings" className="btn-primary w-full justify-center">
+            <CalendarCheck size={16} /> View My Bookings
+          </Link>
+          <Link to="/" className="btn-ghost w-full justify-center text-gray-500">
+            <Home size={14} /> Back to Home
+          </Link>
         </div>
       </div>
     </div>

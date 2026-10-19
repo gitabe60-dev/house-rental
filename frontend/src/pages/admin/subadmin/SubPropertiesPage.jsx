@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { Plus, Edit2, Trash2, X, Image, CheckCircle } from "lucide-react";
+import { Plus, Edit2, Trash2, X, Image, CheckCircle, BedDouble } from "lucide-react";
+import { Link } from "react-router-dom";
 import { propertiesAPI, usersAPI } from "../../../api";
 import { formatETB, getErrorMsg, buildImageUrl } from "../../../utils/helpers";
 import { useAuth } from "../../../context/AuthContext";
@@ -207,13 +208,23 @@ export default function SubPropertiesPage() {
                         }
                       </td>
                       <td className="table-cell">
-                        <button
-                          onClick={() => setImgProp(p)}
-                          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition-colors"
-                        >
-                          <Image size={13} />
-                          {p.image_count > 0 ? `${p.image_count} imgs` : "Add"}
-                        </button>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            onClick={() => setImgProp(p)}
+                            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition-colors"
+                          >
+                            <Image size={13} />
+                            {p.image_count > 0 ? `${p.image_count} imgs` : "Add"}
+                          </button>
+                          {p.property_type === "apartment" && (
+                            <Link
+                              to={`/admin/sub/rooms/${p.id}`}
+                              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-purple-50 text-purple-700 text-xs font-semibold hover:bg-purple-100 transition-colors"
+                            >
+                              <BedDouble size={13} /> Rooms
+                            </Link>
+                          )}
+                        </div>
                       </td>
                       <td className="table-cell text-right">
                         <div className="flex items-center justify-end gap-1">
