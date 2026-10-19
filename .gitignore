@@ -1,0 +1,27 @@
+# Backend
+backend/.env
+backend/uploads/
+backend/house-rental
+/tmp/house-rental-server
+
+# Go build cache
+backend/vendor/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Misc
+README.md.save
