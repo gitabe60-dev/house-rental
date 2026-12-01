@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Eye, EyeOff, LogIn, AlertCircle, CheckCircle, ArrowRight } from "lucide-react";
+import { Eye, EyeOff, LogIn, AlertCircle, ArrowRight, Home } from "lucide-react";
 import FormField from "../../components/common/FormField";
 import { validateEmail, validateRequired } from "../../utils/validators";
 
@@ -22,7 +22,6 @@ export default function LoginPage() {
     setTouched({ email: true, password: true });
     setError("");
     if (emailErr || passwordErr) return;
-
     setLoading(true);
     localStorage.clear();
     try {
@@ -49,36 +48,37 @@ export default function LoginPage() {
     } finally { setLoading(false); }
   };
 
-  const fillDemo = () => { setEmail("superadmin@houserent.et"); setPassword("Admin@1212"); setError(""); setTouched({}); };
-
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-screen flex bg-gray-50">
 
-      {/* ── Left decorative panel ── */}
-      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-primary-800 via-primary-700 to-blue-800 relative overflow-hidden flex-col items-center justify-center p-12">
-        {/* Floating circles */}
-        <div className="absolute top-20 left-16 w-32 h-32 bg-white/10 rounded-full blur-xl animate-float" />
-        <div className="absolute bottom-32 right-20 w-48 h-48 bg-blue-400/20 rounded-full blur-2xl" style={{animationDelay:"1.5s"}} />
-        <div className="absolute top-1/2 left-1/3 w-24 h-24 bg-primary-300/20 rounded-full blur-xl animate-float" style={{animationDelay:"0.8s"}} />
+      {/* ── Left brand panel ── */}
+      <div className="hidden lg:flex lg:w-5/12 bg-gradient-to-br from-primary-900 via-primary-800 to-primary-700 relative overflow-hidden flex-col items-center justify-center p-10">
+        {/* Decorative blobs */}
+        <div className="absolute -top-16 -left-16 w-64 h-64 bg-primary-600/40 rounded-full blur-3xl" />
+        <div className="absolute -bottom-20 -right-20 w-80 h-80 bg-blue-600/30 rounded-full blur-3xl" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-primary-500/10 rounded-full blur-3xl" />
 
-        <div className="relative text-center text-white">
-          {/* Logo */}
-          <div className="w-20 h-20 bg-white/20 rounded-3xl flex items-center justify-center mx-auto mb-8 backdrop-blur-sm border border-white/30">
-            <span className="text-4xl">🏠</span>
+        <div className="relative z-10 text-center">
+          {/* Brand logo */}
+          <div className="w-24 h-24 bg-white/15 backdrop-blur-sm rounded-3xl flex items-center justify-center mx-auto mb-6 border border-white/25 shadow-2xl">
+            <Home size={40} className="text-white" />
           </div>
-          <h1 className="text-4xl font-black mb-3">RentEt</h1>
-          <p className="text-primary-200 text-lg mb-10">Ethiopia's #1 Rental Platform</p>
+          <h1 className="text-5xl font-black text-white mb-1 tracking-tight">
+            Rent<span className="text-primary-300">Et</span>
+          </h1>
+          <p className="text-primary-200 text-base mb-10">Ethiopia's #1 Rental Platform</p>
 
-          {/* Features */}
-          <div className="space-y-4 text-left max-w-xs mx-auto">
+          {/* Features list */}
+          <div className="space-y-3 text-left max-w-xs mx-auto">
             {[
-              ["✅", "Verified properties across Ethiopia"],
-              ["💳", "Pay with Telebirr, CBE & more"],
-              ["🏢", "Houses, Apartments & Offices"],
-              ["🔒", "Secure & transparent booking"],
+              ["🏠", "Houses, Apartments & Offices"],
+              ["✅", "Verified properties only"],
+              ["💳", "Telebirr, CBE & 5 more methods"],
+              ["📍", "10+ cities across Ethiopia"],
+              ["🔒", "Safe & transparent booking"],
             ].map(([icon, text]) => (
-              <div key={text} className="flex items-center gap-3 bg-white/10 backdrop-blur-sm rounded-xl px-4 py-3 border border-white/20">
-                <span className="text-xl">{icon}</span>
+              <div key={text} className="flex items-center gap-3 bg-white/10 backdrop-blur-sm rounded-xl px-4 py-2.5 border border-white/20">
+                <span className="text-lg">{icon}</span>
                 <span className="text-white/90 text-sm font-medium">{text}</span>
               </div>
             ))}
@@ -87,38 +87,40 @@ export default function LoginPage() {
       </div>
 
       {/* ── Right: Login form ── */}
-      <div className="flex-1 flex items-center justify-center p-6 bg-gray-50">
+      <div className="flex-1 flex items-center justify-center p-6">
         <div className="w-full max-w-md">
 
-          {/* Mobile logo */}
+          {/* Mobile-only logo */}
           <div className="lg:hidden text-center mb-8">
-            <div className="w-14 h-14 bg-primary-600 rounded-2xl flex items-center justify-center mx-auto mb-3">
-              <span className="text-2xl">🏠</span>
+            <div className="w-14 h-14 bg-primary-600 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-lg">
+              <Home size={26} className="text-white" />
             </div>
-            <h1 className="text-2xl font-black text-gray-900">RentEt</h1>
+            <h1 className="text-2xl font-black text-gray-900">
+              Rent<span className="text-primary-600">Et</span>
+            </h1>
           </div>
 
+          {/* Card */}
           <div className="bg-white rounded-3xl shadow-2xl border border-gray-100 p-8">
             <div className="mb-7">
               <h2 className="text-2xl font-black text-gray-900">Welcome back! 👋</h2>
-              <p className="text-gray-500 text-sm mt-1.5">Sign in to manage your rentals</p>
+              <p className="text-gray-500 text-sm mt-1">Sign in to your RentEt account</p>
             </div>
 
-            {/* Error banner */}
+            {/* Error */}
             {error && (
               <div className="mb-5 flex items-center gap-3 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-2xl text-sm">
                 <AlertCircle size={16} className="flex-shrink-0" />
-                <span>{error}</span>
+                {error}
               </div>
             )}
 
             <form onSubmit={handleSubmit} noValidate className="space-y-4">
 
               <FormField label="Email Address" required
-                error={emailErr} touched={touched.email} showSuccess
-                hint="e.g. name@example.com">
-                <input type="email" className="input-field pr-9 h-12 text-sm"
-                  placeholder="Enter your email"
+                error={emailErr} touched={touched.email} showSuccess>
+                <input type="email" className="input-field h-12"
+                  placeholder="Enter your email address"
                   value={email}
                   onChange={e => { setEmail(e.target.value); setError(""); }}
                   onBlur={() => touch("email")}
@@ -129,7 +131,7 @@ export default function LoginPage() {
                 error={passwordErr} touched={touched.password}>
                 <div className="relative">
                   <input type={show ? "text" : "password"}
-                    className="input-field h-12 pr-10 text-sm"
+                    className="input-field h-12 pr-11"
                     placeholder="Enter your password"
                     value={password}
                     onChange={e => { setPassword(e.target.value); setError(""); }}
@@ -137,54 +139,62 @@ export default function LoginPage() {
                     autoComplete="current-password" />
                   <button type="button" tabIndex={-1}
                     onClick={() => setShow(s => !s)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors p-1">
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-primary-600 transition-colors p-1">
                     {show ? <EyeOff size={17} /> : <Eye size={17} />}
                   </button>
                 </div>
               </FormField>
 
-              {/* Sign in button */}
+              {/* Sign In button */}
               <button type="submit" disabled={loading}
-                className="w-full h-12 flex items-center justify-center gap-2 bg-primary-600 text-white font-bold rounded-xl hover:bg-primary-700 active:scale-[0.98] transition-all disabled:opacity-50 shadow-lg shadow-primary-200 mt-2">
-                {loading
-                  ? <><span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Signing in...</>
-                  : <><LogIn size={18} /> Sign In <ArrowRight size={16} className="ml-1" /></>}
+                className="w-full h-12 flex items-center justify-center gap-2 bg-primary-600 text-white font-bold rounded-xl hover:bg-primary-700 active:scale-[0.98] transition-all disabled:opacity-50 shadow-lg shadow-primary-200 mt-1">
+                {loading ? (
+                  <>
+                    <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    Signing in...
+                  </>
+                ) : (
+                  <>
+                    <LogIn size={18} /> Sign In <ArrowRight size={15} className="ml-0.5" />
+                  </>
+                )}
               </button>
             </form>
 
             {/* Divider */}
             <div className="flex items-center gap-3 my-5">
               <div className="flex-1 h-px bg-gray-100" />
-              <span className="text-xs text-gray-400 font-medium">OR</span>
+              <span className="text-xs text-gray-400 font-semibold">Don't have an account?</span>
               <div className="flex-1 h-px bg-gray-100" />
             </div>
 
-            {/* Register link */}
+            {/* Register link — same brand blue */}
             <Link to="/register"
-              className="w-full h-11 flex items-center justify-center gap-2 border-2 border-gray-200 text-gray-700 font-semibold rounded-xl hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 transition-all text-sm">
-              Create a new account
+              className="w-full h-11 flex items-center justify-center gap-2 border-2 border-primary-200 text-primary-700 font-bold rounded-xl hover:bg-primary-50 hover:border-primary-400 transition-all text-sm">
+              Create a free account →
             </Link>
           </div>
 
           {/* Demo credentials */}
-          <div className="mt-4 bg-white rounded-2xl border border-dashed border-primary-300 p-4">
-            <div className="flex items-center justify-between mb-2.5">
-              <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">🔑 Demo Login</p>
-              <button onClick={fillDemo}
-                className="text-xs bg-primary-600 text-white px-3 py-1 rounded-lg font-semibold hover:bg-primary-700 transition-colors">
-                Auto-fill
+          <div className="mt-4 bg-white rounded-2xl border border-primary-200 border-dashed p-4 shadow-sm">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-xs font-bold text-gray-500 uppercase tracking-wider">🔑 Demo Credentials</p>
+              <button
+                onClick={() => { setEmail("superadmin@houserent.et"); setPassword("Admin@1212"); setError(""); setTouched({}); }}
+                className="text-xs bg-primary-600 text-white px-3 py-1.5 rounded-lg font-bold hover:bg-primary-700 transition-colors">
+                Auto-fill ↓
               </button>
             </div>
-            <div className="bg-gray-50 rounded-xl p-3 text-xs">
-              <div className="flex justify-between items-center">
-                <div>
-                  <p className="font-bold text-gray-700">Super Admin</p>
-                  <p className="text-gray-500 mt-0.5">superadmin@houserent.et</p>
-                  <p className="text-gray-500">Password: Admin@1212</p>
-                </div>
-                <div className="w-8 h-8 bg-red-100 rounded-xl flex items-center justify-center">
-                  <span className="text-sm">👑</span>
-                </div>
+            <div className="bg-primary-50 rounded-xl p-3 flex items-center justify-between">
+              <div>
+                <p className="font-bold text-primary-900 text-sm flex items-center gap-1.5">
+                  <span className="text-base">👑</span> Super Admin
+                </p>
+                <p className="text-xs text-primary-600 mt-0.5">superadmin@houserent.et</p>
+                <p className="text-xs text-primary-500">Password: Admin@1212</p>
+              </div>
+              <div className="text-right">
+                <span className="text-xs bg-primary-600 text-white px-2 py-1 rounded-lg font-semibold">Full Access</span>
               </div>
             </div>
           </div>

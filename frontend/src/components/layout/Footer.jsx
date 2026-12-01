@@ -9,11 +9,13 @@ export default function Footer() {
 
           {/* Brand */}
           <div>
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-8 h-8 bg-primary-600 rounded-lg flex items-center justify-center">
+            <div className="flex items-center gap-2.5 mb-4">
+              <div className="w-9 h-9 bg-primary-600 rounded-xl flex items-center justify-center shadow-sm">
                 <Home size={18} className="text-white" />
               </div>
-              <span className="font-bold text-lg text-white">Rent<span className="text-primary-400">Et</span></span>
+              <span className="font-black text-lg text-white">
+                Rent<span className="text-primary-400">Et</span>
+              </span>
             </div>
             <p className="text-sm leading-relaxed text-gray-400">
               Ethiopia's premier rental management platform. Find houses, apartments, and offices across all major cities.

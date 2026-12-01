@@ -35,8 +35,17 @@ export default {
         "card-hover": "0 10px 40px -10px rgba(37,99,235,.25)",
       },
       borderRadius: {
-        xl: "1rem",
-        "2xl": "1.25rem",
+        xl:   "1rem",
+        "2xl":"1.25rem",
+        "3xl":"1.5rem",
+      },
+      animation: {
+        float:  "float 3s ease-in-out infinite",
+        fadeIn: "fadeIn 0.15s ease",
+      },
+      keyframes: {
+        float:  { "0%,100%":{ transform:"translateY(0)" }, "50%":{ transform:"translateY(-8px)" } },
+        fadeIn: { from:{ opacity:"0", transform:"translateY(-4px)" }, to:{ opacity:"1", transform:"translateY(0)" } },
       },
     },
   },

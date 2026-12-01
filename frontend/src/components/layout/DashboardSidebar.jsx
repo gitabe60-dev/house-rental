@@ -67,11 +67,13 @@ export default function DashboardSidebar({ collapsed, onToggle }) {
       {/* Logo */}
       <div className={`h-16 flex items-center border-b border-gray-100 px-3 ${collapsed ? "justify-center" : "justify-between"}`}>
         {!collapsed && (
-          <Link to="/" className="flex items-center gap-2">
-            <div className="w-7 h-7 bg-primary-600 rounded-lg flex items-center justify-center">
-              <Home size={14} className="text-white" />
+          <Link to="/" className="flex items-center gap-2.5">
+            <div className="w-8 h-8 bg-primary-600 rounded-xl flex items-center justify-center shadow-sm flex-shrink-0">
+              <Home size={15} className="text-white" />
             </div>
-            <span className="font-bold text-gray-900">Rent<span className="text-primary-600">Et</span></span>
+            <span className="font-black text-gray-900">
+              Rent<span className="text-primary-600">Et</span>
+            </span>
           </Link>
         )}
         <button onClick={onToggle}
