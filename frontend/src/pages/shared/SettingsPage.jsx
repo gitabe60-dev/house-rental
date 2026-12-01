@@ -3,183 +3,207 @@ import { useAuth } from "../../context/AuthContext";
 import { usersAPI, authAPI } from "../../api";
 import { getErrorMsg } from "../../utils/helpers";
 import toast from "react-hot-toast";
-import { User, Lock, Save, Shield, MapPin, Mail, Phone } from "lucide-react";
+import { Save, Lock, Shield, MapPin, Mail, Phone, User, Eye, EyeOff, CheckCircle } from "lucide-react";
+import FormField from "../../components/common/FormField";
+import {
+  validateFullName, validateEthiopianPhone,
+  validatePassword, validateConfirmPassword,
+  validateRequired, validateForm, hasErrors
+} from "../../utils/validators";
 
 export default function SettingsPage() {
   const { user, updateUser } = useAuth();
   const [tab, setTab] = useState("profile");
-  const [profile, setProfile] = useState({
-    full_name: user?.full_name || "",
-    phone:     user?.phone     || "",
-  });
-  const [passwords, setPasswords] = useState({
-    current_password: "",
-    new_password:     "",
-    confirm:          "",
-  });
   const [saving, setSaving] = useState(false);
 
-  const roleBadge = {
-    super_admin: { label: "Super Admin", color: "bg-red-100 text-red-700" },
-    sub_admin:   { label: "Sub Admin",   color: "bg-blue-100 text-blue-700" },
-    owner:       { label: "Owner",       color: "bg-green-100 text-green-700" },
-    user:        { label: "Tenant",      color: "bg-gray-100 text-gray-600" },
-  };
-  const badge = roleBadge[user?.role] || roleBadge.user;
+  const [profile, setProfile]       = useState({ full_name: user?.full_name || "", phone: user?.phone || "" });
+  const [profTouched, setProfTouched] = useState({});
+
+  const profileErrors = validateForm({
+    full_name: validateFullName(profile.full_name),
+    phone:     validateEthiopianPhone(profile.phone, false),
+  });
+
+  const [passwords, setPasswords]   = useState({ current: "", next: "", confirm: "" });
+  const [pwdTouched,  setPwdTouched] = useState({});
+  const [showPwd, setShowPwd]       = useState({ current: false, next: false, confirm: false });
+
+  const pwdErrors = validateForm({
+    current: validateRequired(passwords.current, "Current password"),
+    next:    validatePassword(passwords.next),
+    confirm: validateConfirmPassword(passwords.next, passwords.confirm),
+  });
 
   const saveProfile = async (e) => {
     e.preventDefault();
-    if (!profile.full_name.trim()) { toast.error("Name is required"); return; }
+    setProfTouched({ full_name: true, phone: true });
+    if (hasErrors(profileErrors)) return;
     setSaving(true);
     try {
       const { data } = await usersAPI.updateProfile(profile);
       updateUser(data.data);
-      toast.success("Profile updated successfully");
+      toast.success("✅ Profile updated successfully");
     } catch (err) { toast.error(getErrorMsg(err)); }
     finally { setSaving(false); }
   };
 
   const changePassword = async (e) => {
     e.preventDefault();
-    if (passwords.new_password !== passwords.confirm) {
-      toast.error("New passwords do not match"); return;
-    }
-    if (passwords.new_password.length < 6) {
-      toast.error("Password must be at least 6 characters"); return;
-    }
+    setPwdTouched({ current: true, next: true, confirm: true });
+    if (hasErrors(pwdErrors)) return;
     setSaving(true);
     try {
-      await authAPI.changePassword({
-        current_password: passwords.current_password,
-        new_password:     passwords.new_password,
-      });
-      toast.success("Password changed successfully");
-      setPasswords({ current_password: "", new_password: "", confirm: "" });
+      await authAPI.changePassword({ current_password: passwords.current, new_password: passwords.next });
+      toast.success("✅ Password changed successfully");
+      setPasswords({ current: "", next: "", confirm: "" });
+      setPwdTouched({});
     } catch (err) { toast.error(getErrorMsg(err)); }
     finally { setSaving(false); }
   };
 
+  const roleMeta = {
+    super_admin: { label: "Super Admin", color: "bg-red-100 text-red-700 border-red-200",   icon: "👑" },
+    sub_admin:   { label: "Sub Admin",   color: "bg-blue-100 text-blue-700 border-blue-200", icon: "🛡️" },
+    owner:       { label: "Owner",       color: "bg-green-100 text-green-700 border-green-200",icon: "🏠" },
+    user:        { label: "Tenant",      color: "bg-gray-100 text-gray-600 border-gray-200",  icon: "👤" },
+  };
+  const rm = roleMeta[user?.role] || roleMeta.user;
+
   return (
     <div className="max-w-2xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
-        <p className="text-gray-500 text-sm mt-0.5">Manage your account profile and security</p>
+        <h1 className="text-2xl font-black text-gray-900">Account Settings</h1>
+        <p className="text-gray-500 text-sm mt-1">Manage your profile and security preferences</p>
       </div>
 
-      {/* Profile Summary Card */}
-      <div className="card p-5 flex items-center gap-4">
-        <div className="w-16 h-16 rounded-2xl bg-primary-600 flex items-center justify-center text-white text-2xl font-bold flex-shrink-0">
-          {user?.full_name?.[0]?.toUpperCase()}
-        </div>
-        <div className="min-w-0">
-          <p className="font-bold text-gray-900 text-lg">{user?.full_name}</p>
-          <div className="flex items-center gap-2 mt-1 flex-wrap">
-            <span className={`badge ${badge.color}`}><Shield size={10} className="mr-1" />{badge.label}</span>
-            <span className="flex items-center gap-1 text-xs text-gray-500"><Mail size={11} />{user?.email}</span>
-            {user?.city_name && <span className="flex items-center gap-1 text-xs text-primary-600"><MapPin size={11} />{user.city_name}</span>}
-            {user?.phone && <span className="flex items-center gap-1 text-xs text-gray-500"><Phone size={11} />{user.phone}</span>}
+      {/* Profile card */}
+      <div className="card p-6">
+        <div className="flex items-center gap-5">
+          <div className="relative">
+            <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center text-white text-3xl font-black shadow-lg">
+              {user?.full_name?.[0]?.toUpperCase()}
+            </div>
+            <div className="absolute -bottom-1 -right-1 w-7 h-7 bg-green-500 rounded-xl flex items-center justify-center border-2 border-white">
+              <CheckCircle size={14} className="text-white" />
+            </div>
+          </div>
+          <div>
+            <h2 className="text-xl font-black text-gray-900">{user?.full_name}</h2>
+            <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold border ${rm.color}`}>
+                <span>{rm.icon}</span>{rm.label}
+              </span>
+              {user?.city_name && (
+                <span className="inline-flex items-center gap-1 text-xs text-primary-600 bg-primary-50 px-2.5 py-1 rounded-xl font-semibold border border-primary-100">
+                  <MapPin size={10} />{user.city_name}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1 mt-1.5 text-xs text-gray-400">
+              <Mail size={11} />{user?.email}
+            </div>
           </div>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2 border-b border-gray-100 pb-0">
-        {[["profile", "👤 Profile", User], ["password", "🔐 Password", Lock]].map(([key, label]) => (
-          <button key={key} onClick={() => setTab(key)}
-            className={`px-5 py-2.5 text-sm font-semibold rounded-t-xl transition-colors border-b-2 -mb-px ${
-              tab === key
-                ? "border-primary-600 text-primary-700 bg-primary-50"
-                : "border-transparent text-gray-500 hover:text-gray-700"
+      <div className="flex gap-1 p-1.5 bg-gray-100 rounded-2xl">
+        {[
+          ["profile",  "👤 Profile",         User],
+          ["password", "🔐 Change Password",  Lock],
+        ].map(([k, label]) => (
+          <button key={k} onClick={() => setTab(k)}
+            className={`flex-1 py-2.5 text-sm font-bold rounded-xl transition-all duration-200 ${
+              tab === k
+                ? "bg-white shadow-sm text-gray-900"
+                : "text-gray-500 hover:text-gray-700 hover:bg-white/50"
             }`}>
             {label}
           </button>
         ))}
       </div>
 
-      {/* Profile Tab */}
+      {/* ── Profile Tab ── */}
       {tab === "profile" && (
-        <form onSubmit={saveProfile} className="card p-6 space-y-5">
-          <h2 className="font-semibold text-gray-800">Edit Profile Information</h2>
+        <form onSubmit={saveProfile} noValidate className="card p-6 space-y-5">
+          <h3 className="font-bold text-gray-800">Edit Profile Information</h3>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Full Name <span className="text-red-500">*</span></label>
-            <input className="input-field" placeholder="Your full name"
+          <FormField label="Full Name" required
+            error={profileErrors.full_name} touched={!!profTouched.full_name} showSuccess
+            hint="Letters only — no numbers or special characters">
+            <input className="input-field h-11 pr-9" placeholder="Your full name"
               value={profile.full_name}
-              onChange={e => setProfile({ ...profile, full_name: e.target.value })} />
-          </div>
+              onChange={e => setProfile(p => ({ ...p, full_name: e.target.value }))}
+              onBlur={() => setProfTouched(t => ({ ...t, full_name: true }))} />
+          </FormField>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Email Address</label>
-            <input className="input-field bg-gray-50 cursor-not-allowed text-gray-500"
-              value={user?.email} disabled />
-            <p className="text-xs text-gray-400 mt-1">Email cannot be changed for security reasons</p>
-          </div>
+          <FormField label="Email Address" hint="Email cannot be changed for security reasons">
+            <input className="input-field h-11 bg-gray-50 cursor-not-allowed" value={user?.email} disabled />
+          </FormField>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Phone Number</label>
-            <input className="input-field" placeholder="+251 9XX XXX XXX"
+          <FormField label="Phone Number"
+            error={profileErrors.phone} touched={!!profTouched.phone} showSuccess
+            hint="Ethiopian mobile only — +251912345678 or 0912345678">
+            <input type="tel" className="input-field h-11 pr-9" placeholder="+251 9XX XXX XXX"
               value={profile.phone}
-              onChange={e => setProfile({ ...profile, phone: e.target.value })} />
+              onChange={e => setProfile(p => ({ ...p, phone: e.target.value }))}
+              onBlur={() => setProfTouched(t => ({ ...t, phone: true }))} />
+          </FormField>
+
+          <div className="grid grid-cols-2 gap-3">
+            <FormField label="Role">
+              <input className="input-field h-11 bg-gray-50 cursor-not-allowed capitalize"
+                value={user?.role?.replace("_", " ")} disabled />
+            </FormField>
+            {user?.city_name && (
+              <FormField label="Assigned City">
+                <input className="input-field h-11 bg-gray-50 cursor-not-allowed" value={user.city_name} disabled />
+              </FormField>
+            )}
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Role</label>
-            <input className="input-field bg-gray-50 cursor-not-allowed text-gray-500 capitalize"
-              value={user?.role?.replace("_", " ")} disabled />
-          </div>
-
-          {user?.city_name && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">Assigned City</label>
-              <input className="input-field bg-gray-50 cursor-not-allowed text-gray-500"
-                value={user.city_name} disabled />
-            </div>
-          )}
-
-          <button type="submit" disabled={saving} className="btn-primary">
+          <button type="submit" disabled={saving} className="btn-primary h-11 px-6">
             <Save size={16} />
             {saving ? "Saving..." : "Save Changes"}
           </button>
         </form>
       )}
 
-      {/* Password Tab */}
+      {/* ── Password Tab ── */}
       {tab === "password" && (
-        <form onSubmit={changePassword} className="card p-6 space-y-5">
-          <h2 className="font-semibold text-gray-800">Change Password</h2>
+        <form onSubmit={changePassword} noValidate className="card p-6 space-y-5">
+          <h3 className="font-bold text-gray-800">Change Your Password</h3>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Current Password <span className="text-red-500">*</span></label>
-            <input type="password" className="input-field" placeholder="Enter current password"
-              value={passwords.current_password}
-              onChange={e => setPasswords({ ...passwords, current_password: e.target.value })}
-              required />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">New Password <span className="text-red-500">*</span></label>
-            <input type="password" className="input-field" placeholder="Minimum 6 characters"
-              value={passwords.new_password}
-              onChange={e => setPasswords({ ...passwords, new_password: e.target.value })}
-              required minLength={6} />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1.5">Confirm New Password <span className="text-red-500">*</span></label>
-            <input type="password" className="input-field" placeholder="Re-enter new password"
-              value={passwords.confirm}
-              onChange={e => setPasswords({ ...passwords, confirm: e.target.value })}
-              required />
-            {passwords.confirm && passwords.new_password !== passwords.confirm && (
-              <p className="text-xs text-red-500 mt-1">Passwords do not match</p>
-            )}
-          </div>
+          {[
+            ["current", "Current Password",  "Enter your current password"],
+            ["next",    "New Password",       "Min 6 chars with letters and numbers"],
+            ["confirm", "Confirm New Password","Re-enter your new password"],
+          ].map(([k, label, placeholder]) => (
+            <FormField key={k} label={label} required
+              error={pwdErrors[k]} touched={!!pwdTouched[k]}
+              showSuccess={k !== "current"}
+              hint={k === "next" ? "At least 6 characters with letters and numbers" : undefined}>
+              <div className="relative">
+                <input type={showPwd[k] ? "text" : "password"}
+                  className="input-field h-11 pr-10"
+                  placeholder={placeholder}
+                  value={passwords[k]}
+                  onChange={e => setPasswords(p => ({ ...p, [k]: e.target.value }))}
+                  onBlur={() => setPwdTouched(t => ({ ...t, [k]: true }))} />
+                <button type="button" tabIndex={-1}
+                  onClick={() => setShowPwd(s => ({ ...s, [k]: !s[k] }))}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1">
+                  {showPwd[k] ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </FormField>
+          ))}
 
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-700">
-            After changing your password, you will need to log in again on other devices.
+            🔐 After changing your password, you'll need to sign in again on other devices.
           </div>
 
-          <button type="submit" disabled={saving} className="btn-primary">
+          <button type="submit" disabled={saving} className="btn-primary h-11 px-6">
             <Lock size={16} />
             {saving ? "Updating..." : "Change Password"}
           </button>

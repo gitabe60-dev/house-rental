@@ -1,9 +1,14 @@
 import { useState, useEffect } from "react";
-import { Plus, Edit2, Trash2, X, Image, CheckCircle, BedDouble } from "lucide-react";
+import { Plus, Edit2, Trash2, X, Image, CheckCircle, BedDouble, AlertCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { propertiesAPI, usersAPI } from "../../../api";
 import { formatETB, getErrorMsg, buildImageUrl } from "../../../utils/helpers";
 import { useAuth } from "../../../context/AuthContext";
+import FormField from "../../../components/common/FormField";
+import {
+  validateTitle, validateAddress, validatePrice,
+  validatePositiveNumber, validateForm, hasErrors
+} from "../../../utils/validators";
 import LoadingSpinner from "../../../components/common/LoadingSpinner";
 import Pagination from "../../../components/common/Pagination";
 import ImageManager from "../../../components/property/ImageManager";
@@ -76,6 +81,16 @@ export default function SubPropertiesPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+
+    // Validate required fields
+    const titleErr   = validateTitle(form.title, "Property title");
+    const addressErr = validateAddress(form.address);
+    const priceErr   = validatePrice(form.monthly_price, "Monthly price");
+    if (titleErr || addressErr || priceErr) {
+      toast.error(titleErr || addressErr || priceErr);
+      return;
+    }
+
     setSaving(true);
     try {
       const payload = {

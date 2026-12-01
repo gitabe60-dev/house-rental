@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { bookingsAPI } from "../../api";
 import { formatETB, buildImageUrl, getErrorMsg } from "../../utils/helpers";
+import { validateCheckInDate, validateCheckOutDate } from "../../utils/validators";
 import toast from "react-hot-toast";
 
 const ROOM_TYPE_LABELS = {

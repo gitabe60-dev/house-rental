@@ -4,6 +4,11 @@ import { usersAPI } from "../../../api";
 import { getErrorMsg, formatDate } from "../../../utils/helpers";
 import LoadingSpinner from "../../../components/common/LoadingSpinner";
 import Pagination from "../../../components/common/Pagination";
+import FormField from "../../../components/common/FormField";
+import {
+  validateFullName, validateEmail, validatePassword,
+  validateEthiopianPhone, validateForm, hasErrors
+} from "../../../utils/validators";
 import toast from "react-hot-toast";
 
 const EMPTY = { full_name: "", email: "", phone: "", password: "" };
@@ -18,7 +23,17 @@ export default function SubOwnersPage() {
   const [showPwd, setShowPwd] = useState(false);
   const [page, setPage]       = useState(1);
   const [resetModal, setResetModal] = useState(null);
-  const [newPwd, setNewPwd]   = useState("");
+  const [newPwd,     setNewPwd]     = useState("");
+  const [touched,    setTouched]    = useState({});
+
+  const formErrors = validateForm({
+    full_name: validateFullName(form.full_name),
+    email:     validateEmail(form.email),
+    phone:     validateEthiopianPhone(form.phone, false),
+    password:  validatePassword(form.password),
+  });
+  const touch    = (k) => setTouched(t => ({ ...t, [k]: true }));
+  const touchAll = () => setTouched({ full_name:true, email:true, phone:true, password:true });
 
   const load = () => {
     setLoading(true);
@@ -33,11 +48,13 @@ export default function SubOwnersPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    touchAll();
+    if (hasErrors(formErrors)) return;
     setSaving(true);
     try {
       await usersAPI.createOwner(form);
       toast.success(`Owner created! Login: ${form.email} / ${form.password}`);
-      setShowForm(false); setForm(EMPTY); load();
+      setShowForm(false); setForm(EMPTY); setTouched({}); load();
     } catch (err) { toast.error(getErrorMsg(err)); }
     finally { setSaving(false); }
   };
@@ -171,35 +188,57 @@ export default function SubOwnersPage() {
               <h3 className="font-bold text-gray-900 text-lg">Add New Owner / Landlord</h3>
               <button onClick={() => setShowForm(false)} className="p-2 rounded-lg text-gray-400 hover:bg-gray-100"><X size={18} /></button>
             </div>
-            <form onSubmit={handleSave} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Full Name <span className="text-red-500">*</span></label>
-                <input className="input-field" placeholder="e.g. Kebede Tadesse" value={form.full_name} onChange={set("full_name")} required />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Email Address <span className="text-red-500">*</span></label>
-                <input type="email" className="input-field" placeholder="owner@example.com" value={form.email} onChange={set("email")} required />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Phone Number</label>
-                <input className="input-field" placeholder="+251 9XX XXX XXX" value={form.phone} onChange={set("phone")} />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Login Password <span className="text-red-500">*</span></label>
+            <form onSubmit={handleSave} noValidate className="p-6 space-y-4">
+
+              <FormField label="Full Name" required
+                error={formErrors.full_name} touched={!!touched.full_name} showSuccess
+                hint="Letters only — no numbers or special characters">
+                <input className="input-field pr-9" placeholder="e.g. Kebede Tadesse"
+                  value={form.full_name}
+                  onChange={e => setForm(f => ({ ...f, full_name: e.target.value }))}
+                  onBlur={() => touch("full_name")} />
+              </FormField>
+
+              <FormField label="Email Address" required
+                error={formErrors.email} touched={!!touched.email} showSuccess
+                hint="Owner will use this email to log in">
+                <input type="email" className="input-field pr-9" placeholder="owner@example.com"
+                  value={form.email}
+                  onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
+                  onBlur={() => touch("email")} />
+              </FormField>
+
+              <FormField label="Phone Number"
+                error={formErrors.phone} touched={!!touched.phone} showSuccess
+                hint="Ethiopian mobile only — e.g. +251912345678 (optional)">
+                <input type="tel" className="input-field pr-9" placeholder="+251 9XX XXX XXX"
+                  value={form.phone}
+                  onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
+                  onBlur={() => touch("phone")} />
+              </FormField>
+
+              <FormField label="Login Password" required
+                error={formErrors.password} touched={!!touched.password} showSuccess
+                hint="Min 6 characters — must include at least 1 letter and 1 number">
                 <div className="relative">
-                  <input type={showPwd ? "text" : "password"} className="input-field pr-10"
-                    placeholder="Min 6 characters" value={form.password} onChange={set("password")} required minLength={6} />
-                  <button type="button" onClick={() => setShowPwd(!showPwd)}
+                  <input type={showPwd ? "text" : "password"} className="input-field pr-9"
+                    placeholder="Min 6 chars with letters and numbers"
+                    value={form.password}
+                    onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
+                    onBlur={() => touch("password")} />
+                  <button type="button" tabIndex={-1} onClick={() => setShowPwd(!showPwd)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
                     {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
-              </div>
+              </FormField>
+
               <div className="bg-green-50 border border-green-200 rounded-xl p-3 text-xs text-green-700">
-                <strong>Login Info:</strong> The owner will use <strong>{form.email || "email"}</strong> and the password you set to log in and view their bookings and payments.
+                <strong>Login Info:</strong> The owner will use <strong>{form.email || "their email"}</strong> and the password above to log in and view bookings &amp; payments.
               </div>
+
               <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setShowForm(false)} className="btn-secondary flex-1">Cancel</button>
+                <button type="button" onClick={() => { setShowForm(false); setTouched({}); }} className="btn-secondary flex-1">Cancel</button>
                 <button type="submit" disabled={saving} className="btn-primary flex-1">
                   {saving ? "Creating..." : "Create Owner"}
                 </button>

@@ -35,10 +35,14 @@ type Booking struct {
 	CreatedAt          time.Time  `json:"created_at"`
 	HasPayment         bool       `json:"has_payment"`
 	PaymentStatus      string     `json:"payment_status,omitempty"`
+	RoomID             string     `json:"room_id,omitempty"`
+	RoomNumber         string     `json:"room_number,omitempty"`
+	RoomType           string     `json:"room_type,omitempty"`
 }
 
 type CreateBookingRequest struct {
 	PropertyID      string `json:"property_id" binding:"required"`
+	RoomID          string `json:"room_id"`
 	CheckInDate     string `json:"check_in_date" binding:"required"`
 	CheckOutDate    string `json:"check_out_date" binding:"required"`
 	NumberOfGuests  int    `json:"number_of_guests" binding:"min=1"`

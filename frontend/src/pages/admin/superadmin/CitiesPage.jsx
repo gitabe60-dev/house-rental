@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react";
-import { Plus, Edit2, Trash2, X, MapPin, CheckCircle, XCircle } from "lucide-react";
+import { Plus, Edit2, Trash2, X, MapPin, CheckCircle, XCircle, AlertCircle } from "lucide-react";
 import { citiesAPI } from "../../../api";
 import { getErrorMsg } from "../../../utils/helpers";
+import FormField from "../../../components/common/FormField";
+import { validateCityName, validateForm, hasErrors } from "../../../utils/validators";
 import toast from "react-hot-toast";
 import LoadingSpinner from "../../../components/common/LoadingSpinner";
 
@@ -32,9 +34,19 @@ export default function CitiesPage() {
   };
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const [touched, setTouched] = useState({});
+  const touch = (k) => setTouched(t => ({ ...t, [k]: true }));
+  const touchAll = () => setTouched({ name: true, region: true });
+
+  const formErrors = validateForm({
+    name:   validateCityName(form.name, "City name"),
+    region: validateCityName(form.region, "Region"),
+  });
 
   const handleSave = async (e) => {
     e.preventDefault();
+    touchAll();
+    if (hasErrors(formErrors)) return;
     setSaving(true);
     try {
       if (editing) {
@@ -186,31 +198,45 @@ export default function CitiesPage() {
                 <X size={18} />
               </button>
             </div>
-            <form onSubmit={handleSave} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">City Name <span className="text-red-500">*</span></label>
-                <input className="input-field" placeholder="e.g. Addis Ababa" value={form.name} onChange={set("name")} required />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Region <span className="text-red-500">*</span></label>
-                <input className="input-field" placeholder="e.g. Addis Ababa" value={form.region} onChange={set("region")} required />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Country</label>
-                <input className="input-field" value={form.country} onChange={set("country")} />
-              </div>
+            <form onSubmit={handleSave} noValidate className="p-6 space-y-4">
+              <FormField label="City Name" required
+                error={formErrors.name} touched={!!touched.name} showSuccess
+                hint="Letters and spaces only — e.g. Addis Ababa">
+                <input className="input-field pr-9" placeholder="e.g. Addis Ababa"
+                  value={form.name}
+                  onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                  onBlur={() => touch("name")} />
+              </FormField>
+
+              <FormField label="Region" required
+                error={formErrors.region} touched={!!touched.region} showSuccess
+                hint="Administrative region — e.g. Addis Ababa">
+                <input className="input-field pr-9" placeholder="e.g. Addis Ababa"
+                  value={form.region}
+                  onChange={e => setForm(f => ({ ...f, region: e.target.value }))}
+                  onBlur={() => touch("region")} />
+              </FormField>
+
+              <FormField label="Country" hint="Defaults to Ethiopia if left blank">
+                <input className="input-field" value={form.country}
+                  onChange={e => setForm(f => ({ ...f, country: e.target.value }))} />
+              </FormField>
+
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Latitude</label>
-                  <input type="number" step="any" className="input-field" placeholder="9.0054" value={form.latitude} onChange={set("latitude")} />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Longitude</label>
-                  <input type="number" step="any" className="input-field" placeholder="38.7636" value={form.longitude} onChange={set("longitude")} />
-                </div>
+                <FormField label="Latitude" hint="e.g. 9.0054 (optional)">
+                  <input type="number" step="any" className="input-field" placeholder="9.0054"
+                    value={form.latitude}
+                    onChange={e => setForm(f => ({ ...f, latitude: e.target.value }))} />
+                </FormField>
+                <FormField label="Longitude" hint="e.g. 38.7636 (optional)">
+                  <input type="number" step="any" className="input-field" placeholder="38.7636"
+                    value={form.longitude}
+                    onChange={e => setForm(f => ({ ...f, longitude: e.target.value }))} />
+                </FormField>
               </div>
+
               <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setShowForm(false)} className="btn-secondary flex-1">Cancel</button>
+                <button type="button" onClick={() => { setShowForm(false); setTouched({}); }} className="btn-secondary flex-1">Cancel</button>
                 <button type="submit" disabled={saving} className="btn-primary flex-1">
                   {saving ? "Saving..." : editing ? "Update City" : "Create City"}
                 </button>

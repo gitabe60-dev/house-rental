@@ -5,6 +5,7 @@ import {
   Home, ArrowRight, X
 } from "lucide-react";
 import { formatETB, getErrorMsg } from "../../utils/helpers";
+import { validateTransactionId, validateEthiopianPhone } from "../../utils/validators";
 import toast from "react-hot-toast";
 
 // All Ethiopian payment methods
@@ -129,7 +130,12 @@ export default function PaymentPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!screenshot)              { toast.error("Payment screenshot is required"); return; }
-    if (!form.transaction_id.trim()) { toast.error("Transaction ID / Reference is required"); return; }
+    if (!form.transaction_id.trim()) {
+      toast.error("Transaction ID / Reference number is required");
+      return;
+    }
+    const txnErr = validateTransactionId(form.transaction_id);
+    if (txnErr) { toast.error(txnErr); return; }
 
     setLoading(true);
     try {

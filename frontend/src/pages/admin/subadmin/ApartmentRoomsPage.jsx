@@ -8,6 +8,11 @@ import {
 import { roomsAPI, propertiesAPI } from "../../../api";
 import { formatETB, getErrorMsg } from "../../../utils/helpers";
 import LoadingSpinner from "../../../components/common/LoadingSpinner";
+import FormField from "../../../components/common/FormField";
+import {
+  validateRoomNumber, validatePrice, validatePositiveNumber,
+  validateForm, hasErrors
+} from "../../../utils/validators";
 import toast from "react-hot-toast";
 
 // ── Room type definitions with icons and descriptions ─────────────────────────
@@ -32,7 +37,8 @@ const EMPTY_FORM = {
   room_number: "", room_type: "one_bedroom", floor_number: "",
   area_sqm: "", monthly_price: "", max_occupants: "1",
   is_furnished: false, has_private_bathroom: true, has_balcony: false,
-  has_wifi: false, has_ac: false, description: "", available_from: "", status: "available",
+  has_wifi: false, has_ac: false, description: "", available_from: "",
+  status: "available", image_url: "",
 };
 
 export default function ApartmentRoomsPage() {
@@ -102,11 +108,16 @@ export default function ApartmentRoomsPage() {
   // ── Save ─────────────────────────────────────────────────────────────────────
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!form.room_number.trim()) { toast.error("Room number is required"); return; }
-    if (!form.monthly_price || parseFloat(form.monthly_price) <= 0) {
-      toast.error("Monthly price must be greater than 0"); return;
-    }
 
+    // Validate using central validators
+    const roomNumErr = validateRoomNumber(form.room_number);
+    const priceErr   = validatePrice(form.monthly_price, "Monthly price");
+    const occErr     = form.max_occupants < 1 ? "Max occupants must be at least 1" : null;
+
+    if (roomNumErr || priceErr || occErr) {
+      toast.error(roomNumErr || priceErr || occErr);
+      return;
+    }
     setSaving(true);
     const payload = {
       ...form,
@@ -463,6 +474,26 @@ export default function ApartmentRoomsPage() {
                   <textarea className="input-field resize-none" rows={3}
                     placeholder="Describe the room — view, condition, special features..."
                     value={form.description} onChange={set("description")} />
+                </div>
+
+                {/* Room Image URL */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Room Image URL <span className="text-gray-400 font-normal text-xs">(optional — from web or local URL)</span>
+                  </label>
+                  <input className="input-field text-sm" type="url"
+                    placeholder="https://example.com/room.jpg"
+                    value={form.image_url || ""} onChange={set("image_url")} />
+                  {form.image_url && (
+                    <div className="mt-2 rounded-xl overflow-hidden border border-gray-200 bg-gray-50">
+                      <img src={form.image_url} alt="Room preview"
+                        className="w-full max-h-36 object-cover"
+                        onError={e => { e.target.style.display = "none"; }} />
+                    </div>
+                  )}
+                  <p className="text-xs text-gray-400 mt-1">
+                    This image will be shown to users browsing the apartment rooms.
+                  </p>
                 </div>
               </div>
 

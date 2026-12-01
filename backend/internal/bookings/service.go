@@ -69,16 +69,17 @@ func (s *Service) CalculatePrice(propertyID, checkIn, checkOut string) (*PriceCa
 // ─── Create ───────────────────────────────────────────────────────────────────
 
 func (s *Service) Create(req CreateBookingRequest, userID string) (*Booking, error) {
-	// Validate property availability
+	// Validate property
 	var prop struct {
 		OwnerID    sql.NullString
 		SubAdminID string
 		IsAvail    bool
+		PropType   string
 	}
 	err := s.db.QueryRow(
-		`SELECT owner_id, sub_admin_id, is_available FROM properties WHERE id=$1 AND deleted_at IS NULL`,
+		`SELECT owner_id, sub_admin_id, is_available, property_type::text FROM properties WHERE id=$1 AND deleted_at IS NULL`,
 		req.PropertyID,
-	).Scan(&prop.OwnerID, &prop.SubAdminID, &prop.IsAvail)
+	).Scan(&prop.OwnerID, &prop.SubAdminID, &prop.IsAvail, &prop.PropType)
 	if err == sql.ErrNoRows {
 		return nil, errors.New("property not found")
 	}
@@ -89,10 +90,45 @@ func (s *Service) Create(req CreateBookingRequest, userID string) (*Booking, err
 		return nil, errors.New("property is not available for booking")
 	}
 
+	// If room booking — validate room is available and get its price
+	var roomMonthlyPrice float64
+	var roomID interface{}
+	if req.RoomID != "" {
+		var roomStatus string
+		var roomPrice float64
+		err := s.db.QueryRow(
+			`SELECT status::text, monthly_price FROM apartment_rooms WHERE id=$1 AND property_id=$2`,
+			req.RoomID, req.PropertyID,
+		).Scan(&roomStatus, &roomPrice)
+		if err == sql.ErrNoRows {
+			return nil, errors.New("room not found in this apartment")
+		}
+		if err != nil {
+			return nil, err
+		}
+		if roomStatus != "available" {
+			return nil, fmt.Errorf("room is %s and cannot be booked", roomStatus)
+		}
+		roomMonthlyPrice = roomPrice
+		roomID = req.RoomID
+	}
+
 	// Calculate price
 	calc, err := s.CalculatePrice(req.PropertyID, req.CheckInDate, req.CheckOutDate)
 	if err != nil {
 		return nil, err
+	}
+
+	// Override price with room price if room booking
+	if roomMonthlyPrice > 0 {
+		months   := float64(calc.NumberOfMonths)
+		subtotal := roomMonthlyPrice * months
+		svcFee   := subtotal * 0.02
+		calc.MonthlyPrice   = roomMonthlyPrice
+		calc.Subtotal        = math.Round(subtotal*100) / 100
+		calc.ServiceFee      = math.Round(svcFee*100) / 100
+		calc.TaxAmount       = 0
+		calc.TotalAmount     = math.Round((subtotal+svcFee)*100) / 100
 	}
 
 	guests := req.NumberOfGuests
@@ -110,12 +146,14 @@ func (s *Service) Create(req CreateBookingRequest, userID string) (*Booking, err
 	err = s.db.QueryRow(`
 		INSERT INTO bookings (
 			booking_code, user_id, property_id, owner_id, sub_admin_id,
+			room_id,
 			check_in_date, check_out_date, number_of_guests, number_of_months,
 			monthly_price, subtotal, service_fee, tax_amount, total_amount,
 			currency, status, special_requests
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'pending',$16)
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'pending',$17)
 		RETURNING id`,
 		code, userID, req.PropertyID, ownerID, prop.SubAdminID,
+		roomID,
 		req.CheckInDate, req.CheckOutDate, guests, calc.NumberOfMonths,
 		calc.MonthlyPrice, calc.Subtotal, calc.ServiceFee, calc.TaxAmount, calc.TotalAmount,
 		calc.Currency, req.SpecialRequests,
@@ -128,6 +166,14 @@ func (s *Service) Create(req CreateBookingRequest, userID string) (*Booking, err
 	_, _ = s.db.Exec(`
 		INSERT INTO booking_status_history (booking_id, new_status, changed_by, reason)
 		VALUES ($1,'pending',$2,'Booking created')`, id, userID)
+
+	// Mark room as booked if room booking
+	if req.RoomID != "" {
+		_, _ = s.db.Exec(
+			`UPDATE apartment_rooms SET status='booked', current_booking_id=$1 WHERE id=$2`,
+			id, req.RoomID,
+		)
+	}
 
 	return s.GetByID(id, userID, "user")
 }
@@ -367,6 +413,19 @@ func (s *Service) UpdateStatus(id, actorID, actorRole, newStatus, reason string)
 	)
 	if err != nil {
 		return nil, err
+	}
+
+	// If cancelled, free the room
+	if newStatus == "cancelled" || newStatus == "rejected" || newStatus == "checked_out" {
+		_, _ = s.db.Exec(`
+			UPDATE apartment_rooms SET status='available', current_booking_id=NULL
+			WHERE current_booking_id=$1`, id)
+	}
+	// If confirmed, room stays booked
+	if newStatus == "confirmed" {
+		_, _ = s.db.Exec(`
+			UPDATE apartment_rooms SET status='booked'
+			WHERE current_booking_id=$1`, id)
 	}
 
 	// Record history

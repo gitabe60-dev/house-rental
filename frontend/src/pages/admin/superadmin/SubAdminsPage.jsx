@@ -1,10 +1,16 @@
 import { useState, useEffect } from "react";
-import { Plus, Edit2, X, Shield, Mail, Phone, MapPin, Eye, EyeOff, RefreshCw } from "lucide-react";
+import { Plus, Edit2, X, Shield, Mail, Phone, MapPin, Eye, EyeOff, RefreshCw, AlertCircle } from "lucide-react";
 import { usersAPI, citiesAPI } from "../../../api";
 import { getErrorMsg, formatDate } from "../../../utils/helpers";
 import toast from "react-hot-toast";
 import LoadingSpinner from "../../../components/common/LoadingSpinner";
 import Pagination from "../../../components/common/Pagination";
+import FormField from "../../../components/common/FormField";
+import {
+  validateFullName, validateEmail, validatePassword,
+  validateEthiopianPhone, validateRequired,
+  validateForm, hasErrors
+} from "../../../utils/validators";
 
 const EMPTY = { full_name: "", email: "", phone: "", password: "", city_id: "" };
 
@@ -20,7 +26,20 @@ export default function SubAdminsPage() {
   const [showPwd, setShowPwd] = useState(false);
   const [page, setPage]       = useState(1);
   const [resetModal, setResetModal] = useState(null);
-  const [newPwd, setNewPwd]   = useState("");
+  const [newPwd,     setNewPwd]     = useState("");
+  const [newPwdErr,  setNewPwdErr]  = useState("");
+  const [touched,    setTouched]    = useState({});
+
+  const formErrors = validateForm({
+    full_name: validateFullName(form.full_name),
+    email:     !editing ? validateEmail(form.email) : null,
+    phone:     validateEthiopianPhone(form.phone, false),
+    password:  !editing ? validatePassword(form.password) : null,
+    city_id:   !editing ? validateRequired(form.city_id, "City assignment") : null,
+  });
+
+  const touch    = (k) => setTouched(t => ({ ...t, [k]: true }));
+  const touchAll = () => setTouched({ full_name:true, email:true, phone:true, password:true, city_id:true });
 
   const load = () => {
     setLoading(true);
@@ -45,6 +64,8 @@ export default function SubAdminsPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    touchAll();
+    if (hasErrors(formErrors)) return;
     setSaving(true);
     try {
       if (editing) {
@@ -54,7 +75,7 @@ export default function SubAdminsPage() {
         await usersAPI.createSubAdmin(form);
         toast.success(`Sub-admin created! They can login with: ${form.email}`);
       }
-      setShowForm(false);
+      setShowForm(false); setTouched({});
       load();
     } catch (err) { toast.error(getErrorMsg(err)); }
     finally { setSaving(false); }
@@ -69,11 +90,13 @@ export default function SubAdminsPage() {
   };
 
   const handleResetPwd = async () => {
-    if (!newPwd || newPwd.length < 6) { toast.error("Password must be at least 6 characters"); return; }
+    const err = validatePassword(newPwd);
+    setNewPwdErr(err || "");
+    if (err) return;
     try {
       await usersAPI.resetPassword(resetModal.id, { new_password: newPwd });
       toast.success("Password reset successfully");
-      setResetModal(null); setNewPwd("");
+      setResetModal(null); setNewPwd(""); setNewPwdErr("");
     } catch (err) { toast.error(getErrorMsg(err)); }
   };
 
@@ -213,55 +236,78 @@ export default function SubAdminsPage() {
               </h3>
               <button onClick={() => setShowForm(false)} className="p-2 rounded-lg text-gray-400 hover:bg-gray-100"><X size={18} /></button>
             </div>
-            <form onSubmit={handleSave} className="p-6 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Full Name <span className="text-red-500">*</span></label>
-                <input className="input-field" placeholder="e.g. Abebe Kebede" value={form.full_name} onChange={set("full_name")} required />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Email Address <span className="text-red-500">*</span></label>
-                <input type="email" className={`input-field ${editing ? "bg-gray-50 cursor-not-allowed" : ""}`}
-                  placeholder="subadmin@example.com" value={form.email} onChange={set("email")}
-                  disabled={!!editing} required />
-                {editing && <p className="text-xs text-gray-400 mt-1">Email cannot be changed</p>}
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Phone Number</label>
-                <input className="input-field" placeholder="+251 9XX XXX XXX" value={form.phone} onChange={set("phone")} />
-              </div>
+            <form onSubmit={handleSave} noValidate className="p-6 space-y-4">
+
+              <FormField label="Full Name" required
+                error={formErrors.full_name} touched={!!touched.full_name} showSuccess
+                hint="Letters only — no numbers or symbols">
+                <input className="input-field pr-9" placeholder="e.g. Abebe Kebede"
+                  value={form.full_name}
+                  onChange={e => setForm(f => ({ ...f, full_name: e.target.value }))}
+                  onBlur={() => touch("full_name")} />
+              </FormField>
+
+              <FormField label="Email Address" required={!editing}
+                error={formErrors.email} touched={!!touched.email} showSuccess={!editing}
+                hint={editing ? "Email cannot be changed" : "Will be used to log in"}>
+                <input type="email" className={`input-field pr-9 ${editing ? "bg-gray-50 cursor-not-allowed" : ""}`}
+                  placeholder="subadmin@example.com"
+                  value={form.email}
+                  onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
+                  onBlur={() => touch("email")}
+                  disabled={!!editing} />
+              </FormField>
+
+              <FormField label="Phone Number"
+                error={formErrors.phone} touched={!!touched.phone} showSuccess
+                hint="Ethiopian mobile only — e.g. +251912345678 or 0912345678 (optional)">
+                <input type="tel" className="input-field pr-9" placeholder="+251 9XX XXX XXX"
+                  value={form.phone}
+                  onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
+                  onBlur={() => touch("phone")} />
+              </FormField>
+
               {!editing && (
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1.5">Password <span className="text-red-500">*</span></label>
+                <FormField label="Login Password" required
+                  error={formErrors.password} touched={!!touched.password} showSuccess
+                  hint="Min 6 characters — must include at least 1 letter and 1 number">
                   <div className="relative">
-                    <input type={showPwd ? "text" : "password"} className="input-field pr-10"
-                      placeholder="Min 6 characters" value={form.password} onChange={set("password")} required minLength={6} />
-                    <button type="button" onClick={() => setShowPwd(!showPwd)}
+                    <input type={showPwd ? "text" : "password"} className="input-field pr-9"
+                      placeholder="Min 6 chars with letters and numbers"
+                      value={form.password}
+                      onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
+                      onBlur={() => touch("password")} />
+                    <button type="button" tabIndex={-1} onClick={() => setShowPwd(!showPwd)}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
                       {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
                   </div>
-                </div>
+                </FormField>
               )}
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Assign City <span className="text-red-500">*</span></label>
+
+              <FormField label="Assign City" required={!editing}
+                error={formErrors.city_id} touched={!!touched.city_id}
+                hint={editing ? "City assignment cannot be changed" : "Sub-admin will manage this city only"}>
                 <select className={`input-field ${editing ? "bg-gray-50 cursor-not-allowed" : ""}`}
-                  value={form.city_id} onChange={set("city_id")} disabled={!!editing} required={!editing}>
+                  value={form.city_id}
+                  onChange={e => setForm(f => ({ ...f, city_id: e.target.value }))}
+                  onBlur={() => touch("city_id")}
+                  disabled={!!editing}>
                   <option value="">— Select a city —</option>
                   {cities.filter(c => c.is_active).map(c => (
                     <option key={c.id} value={c.id}>{c.name} ({c.region})</option>
                   ))}
                 </select>
-                {editing && <p className="text-xs text-gray-400 mt-1">City assignment cannot be changed</p>}
-              </div>
+              </FormField>
 
-              {!editing && (
+              {!editing && form.city_id && (
                 <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-700">
-                  <strong>Note:</strong> The sub-admin will use the email and password you set to log in and manage <strong>{cities.find(c => c.id === form.city_id)?.name || "their assigned city"}</strong>.
+                  <strong>Login info:</strong> This sub-admin will use <strong>{form.email || "their email"}</strong> and the password you set to manage <strong>{cities.find(c => c.id === form.city_id)?.name}</strong>.
                 </div>
               )}
 
               <div className="flex gap-3 pt-2">
-                <button type="button" onClick={() => setShowForm(false)} className="btn-secondary flex-1">Cancel</button>
+                <button type="button" onClick={() => { setShowForm(false); setTouched({}); }} className="btn-secondary flex-1">Cancel</button>
                 <button type="submit" disabled={saving} className="btn-primary flex-1">
                   {saving ? "Saving..." : editing ? "Update" : "Create Sub-Admin"}
                 </button>
@@ -279,9 +325,12 @@ export default function SubAdminsPage() {
               <h3 className="font-bold text-gray-900">Reset Password</h3>
               <button onClick={() => { setResetModal(null); setNewPwd(""); }} className="p-1.5 rounded-lg text-gray-400 hover:bg-gray-100"><X size={16} /></button>
             </div>
-            <p className="text-sm text-gray-500 mb-4">Set new password for <strong>{resetModal.full_name}</strong></p>
-            <input type="text" className="input-field mb-4" placeholder="New password (min 6 chars)"
-              value={newPwd} onChange={e => setNewPwd(e.target.value)} />
+            <p className="text-sm text-gray-500 mb-4">New password for <strong>{resetModal.full_name}</strong></p>
+            <FormField label="New Password" required error={newPwdErr} touched={!!newPwdErr}
+              hint="Min 6 characters — must include letters and numbers">
+              <input type="text" className="input-field pr-9" placeholder="New password (min 6 chars, letters+numbers)"
+                value={newPwd} onChange={e => { setNewPwd(e.target.value); setNewPwdErr(""); }} />
+            </FormField>
             <div className="flex gap-3">
               <button onClick={() => { setResetModal(null); setNewPwd(""); }} className="btn-secondary flex-1">Cancel</button>
               <button onClick={handleResetPwd} className="btn-primary flex-1">Reset Password</button>
