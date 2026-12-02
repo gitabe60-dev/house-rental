@@ -323,34 +323,93 @@ func (s *Service) Verify(paymentID, verifierID string, req VerifyPaymentRequest)
 		paymentID, verifierID, req.Action, req.Remarks,
 	)
 
-	// If approved → confirm booking and notify user
+	// If approved → confirm booking and notify user with full details
 	if req.Action == "approved" {
 		_, _ = s.db.Exec(`
 			UPDATE bookings SET status='confirmed', confirmed_at=NOW()
 			WHERE id=$1`, bookingID)
 
-		// Get user_id from booking
-		var bookerID string
-		_ = s.db.QueryRow(`SELECT user_id FROM bookings WHERE id=$1`, bookingID).Scan(&bookerID)
+		var bookerID, bookerEmail, propTitle, bookCode string
+		_ = s.db.QueryRow(`
+			SELECT b.user_id, u.email, p.title, b.booking_code
+			FROM bookings b
+			JOIN users u ON u.id=b.user_id
+			JOIN properties p ON p.id=b.property_id
+			WHERE b.id=$1`, bookingID,
+		).Scan(&bookerID, &bookerEmail, &propTitle, &bookCode)
 
+		// In-app notification
 		_, _ = s.db.Exec(`
 			INSERT INTO notifications (user_id, type, title, message, reference_id)
-			VALUES ($1,'payment_verified','Payment Verified','Your payment has been verified and your booking is confirmed.',$2::uuid)`,
-			bookerID, paymentID)
+			VALUES ($1,'payment_verified',
+			        '✅ Payment Verified — Booking Confirmed!',
+			        $2,
+			        $3::uuid)`,
+			bookerID,
+			fmt.Sprintf("Great news! Your payment for '%s' (Booking: %s) has been verified. Your booking is now CONFIRMED. You may move in on your check-in date.", propTitle, bookCode),
+			paymentID,
+		)
+		// Also notify the verifier/owner
+		_, _ = s.db.Exec(`
+			INSERT INTO notifications (user_id, type, title, message, reference_id)
+			VALUES ($1,'payment_verified','Payment Approved',$2,$3::uuid)`,
+			verifierID,
+			fmt.Sprintf("You approved the payment for '%s' (Booking: %s).", propTitle, bookCode),
+			paymentID,
+		)
 	}
 
-	// If rejected → notify user
+	// If rejected → notify user with reason
 	if req.Action == "rejected" {
-		var bookerID string
-		_ = s.db.QueryRow(`SELECT user_id FROM bookings WHERE id=$1`, bookingID).Scan(&bookerID)
+		var bookerID, bookerEmail, propTitle, bookCode string
+		_ = s.db.QueryRow(`
+			SELECT b.user_id, u.email, p.title, b.booking_code
+			FROM bookings b
+			JOIN users u ON u.id=b.user_id
+			JOIN properties p ON p.id=b.property_id
+			WHERE b.id=$1`, bookingID,
+		).Scan(&bookerID, &bookerEmail, &propTitle, &bookCode)
+
+		reason := req.Remarks
+		if reason == "" {
+			reason = "Payment details could not be verified. Please resubmit with correct screenshot and transaction ID."
+		}
 
 		_, _ = s.db.Exec(`
 			INSERT INTO notifications (user_id, type, title, message, reference_id)
-			VALUES ($1,'payment_rejected','Payment Rejected','Your payment was rejected. Reason: ' || $2,$3::uuid)`,
-			bookerID, req.Remarks, paymentID)
+			VALUES ($1,'payment_rejected',
+			        '❌ Payment Rejected — Action Required',
+			        $2,
+			        $3::uuid)`,
+			bookerID,
+			fmt.Sprintf("Your payment for '%s' (Booking: %s) was rejected. Reason: %s. Please contact support or resubmit your payment.", propTitle, bookCode, reason),
+			paymentID,
+		)
 	}
 
-	return s.GetByID(paymentID, verifierID, "sub_admin")
+	// If flagged → notify user
+	if req.Action == "flagged" {
+		var bookerID, propTitle, bookCode string
+		_ = s.db.QueryRow(`
+			SELECT b.user_id, p.title, b.booking_code
+			FROM bookings b
+			JOIN properties p ON p.id=b.property_id
+			WHERE b.id=$1`, bookingID,
+		).Scan(&bookerID, &propTitle, &bookCode)
+
+		_, _ = s.db.Exec(`
+			INSERT INTO notifications (user_id, type, title, message, reference_id)
+			VALUES ($1,'payment_submitted',
+			        '🔍 Payment Under Review',
+			        $2,
+			        $3::uuid)`,
+			bookerID,
+			fmt.Sprintf("Your payment for '%s' (Booking: %s) is currently under review. We may contact you for additional information.", propTitle, bookCode),
+			paymentID,
+		)
+	}
+
+	return s.GetByID(paymentID, verifierID, "owner")
 }
 
 // ─── Verifications Log ────────────────────────────────────────────────────────

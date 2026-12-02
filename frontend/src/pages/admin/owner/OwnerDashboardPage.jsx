@@ -1,11 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import {
   Building2, CalendarCheck, CreditCard, DollarSign,
   TrendingUp, Users, CheckCircle, XCircle, Clock,
-  Eye, X, Flag
+  Eye, X, Flag, Bell, Upload, AlertCircle, ArrowRight
 } from "lucide-react";
-import { dashboardAPI, bookingsAPI, paymentsAPI, propertiesAPI } from "../../../api";
+import { dashboardAPI, bookingsAPI, paymentsAPI, propertiesAPI, notificationsAPI } from "../../../api";
 import { useAuth } from "../../../context/AuthContext";
 import {
   formatETB, formatDate, statusBadge, buildImageUrl, getErrorMsg
@@ -16,15 +16,27 @@ import toast from "react-hot-toast";
 
 export default function OwnerDashboardPage() {
   const { user } = useAuth();
-  const [stats, setStats]         = useState(null);
-  const [bookings, setBookings]   = useState([]);
-  const [payments, setPayments]   = useState([]);
-  const [properties, setProperties] = useState([]);
-  const [loading, setLoading]     = useState(true);
-  const [activeTab, setActiveTab] = useState("bookings"); // bookings | payments
-  const [selected, setSelected]   = useState(null);       // for payment review modal
-  const [remarks, setRemarks]     = useState("");
-  const [verifying, setVerifying] = useState(false);
+
+  const [stats,       setStats]       = useState(null);
+  const [bookings,    setBookings]     = useState([]);
+  const [payments,    setPayments]     = useState([]);
+  const [properties,  setProperties]  = useState([]);
+  const [notifs,      setNotifs]       = useState([]);
+  const [unreadCount, setUnreadCount]  = useState(0);
+  const [loading,     setLoading]      = useState(true);
+  const [activeTab,   setActiveTab]    = useState("bookings");
+  const [selected,    setSelected]     = useState(null);
+  const [remarks,     setRemarks]      = useState("");
+  const [verifying,   setVerifying]    = useState(false);
+  const [showNotifs,  setShowNotifs]   = useState(false);
+  const notifRef = useRef(null);
+
+  // Close notif dropdown on outside click
+  useEffect(() => {
+    const h = (e) => { if (notifRef.current && !notifRef.current.contains(e.target)) setShowNotifs(false); };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, []);
 
   const load = () => {
     setLoading(true);
@@ -33,27 +45,36 @@ export default function OwnerDashboardPage() {
       bookingsAPI.owner({ per_page: 20 }),
       paymentsAPI.owner({ per_page: 20, status: "" }),
       propertiesAPI.list({ per_page: 6 }),
-    ]).then(([s, b, p, pr]) => {
+      notificationsAPI.list({ per_page: 10 }),
+      notificationsAPI.unreadCount(),
+    ]).then(([s, b, p, pr, n, uc]) => {
       setStats(s.data.data);
       setBookings(b.data.data || []);
       setPayments(p.data.data || []);
       setProperties(pr.data.data || []);
+      setNotifs(n.data.data || []);
+      setUnreadCount(uc.data.data?.count || 0);
     }).catch(err => toast.error(getErrorMsg(err)))
     .finally(() => setLoading(false));
   };
 
   useEffect(load, []);
 
-  // ── Verify payment (approve / reject / flag) ──────────────────────────────
+  // ── Verify / Reject payment ───────────────────────────────────────────────────
   const handleVerify = async (action) => {
     if (action === "rejected" && !remarks.trim()) {
-      toast.error("Please add a reason for rejection");
+      toast.error("Please add a reason for rejection so the user knows what to fix");
       return;
     }
     setVerifying(true);
     try {
       await paymentsAPI.verify(selected.id, { action, remarks });
-      toast.success(`Payment ${action === "approved" ? "approved ✅" : action === "rejected" ? "rejected ❌" : "flagged 🚩"}`);
+      const msg = action === "approved"
+        ? "✅ Payment approved! User has been notified."
+        : action === "rejected"
+          ? "❌ Payment rejected. User has been notified."
+          : "🚩 Payment flagged for further review.";
+      toast.success(msg);
       setSelected(null);
       setRemarks("");
       load();
@@ -61,54 +82,140 @@ export default function OwnerDashboardPage() {
     finally { setVerifying(false); }
   };
 
+  // ── Mark notification read ────────────────────────────────────────────────────
+  const markRead = async (id) => {
+    await notificationsAPI.markRead(id).catch(() => {});
+    setNotifs(prev => prev.map(n => n.id === id ? { ...n, is_read: true } : n));
+    setUnreadCount(c => Math.max(0, c - 1));
+  };
+
+  const markAllRead = async () => {
+    await notificationsAPI.markAllRead().catch(() => {});
+    setNotifs(prev => prev.map(n => ({ ...n, is_read: true })));
+    setUnreadCount(0);
+  };
+
   if (loading) return <LoadingSpinner text="Loading dashboard..." />;
 
   const pendingPayments = payments.filter(p => p.status === "pending" || p.status === "under_review");
 
+  const notifTypeIcon = {
+    payment_verified:  "✅",
+    payment_rejected:  "❌",
+    payment_submitted: "💳",
+    booking_created:   "📋",
+    booking_confirmed: "✅",
+    booking_cancelled: "❌",
+    system:            "🔔",
+  };
+
   return (
     <div className="space-y-6">
 
-      {/* Welcome */}
+      {/* ── Welcome Banner with Notification Bell ── */}
       <div className="bg-gradient-to-r from-green-600 to-emerald-700 rounded-2xl p-6 text-white">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-white/20 flex items-center justify-center text-2xl font-black">
-            {user?.full_name?.[0]?.toUpperCase()}
-          </div>
-          <div>
-            <h1 className="text-xl font-bold">Welcome, {user?.full_name}! 👋</h1>
-            <p className="text-green-100 text-sm mt-0.5">Property Owner · Manage your bookings & payments</p>
-          </div>
-          {pendingPayments.length > 0 && (
-            <div className="ml-auto flex-shrink-0 bg-white/20 rounded-xl px-4 py-2 text-center">
-              <p className="text-2xl font-black">{pendingPayments.length}</p>
-              <p className="text-xs text-green-100">Pending Review</p>
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-white/20 flex items-center justify-center text-2xl font-black flex-shrink-0">
+              {user?.full_name?.[0]?.toUpperCase()}
             </div>
-          )}
+            <div>
+              <h1 className="text-xl font-bold">Welcome, {user?.full_name}! 👋</h1>
+              <p className="text-green-100 text-sm mt-0.5">Property Owner · Manage bookings & payments</p>
+            </div>
+          </div>
+
+          {/* Notification Bell */}
+          <div ref={notifRef} className="relative flex-shrink-0">
+            <button
+              onClick={() => setShowNotifs(s => !s)}
+              className="relative w-11 h-11 bg-white/20 hover:bg-white/30 rounded-xl flex items-center justify-center transition-colors"
+            >
+              <Bell size={20} className="text-white" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-green-600">
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              )}
+            </button>
+
+            {/* Notification Dropdown */}
+            {showNotifs && (
+              <div className="absolute right-0 top-14 w-80 bg-white rounded-2xl shadow-2xl border border-gray-100 z-50 overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+                  <h3 className="font-bold text-gray-900 text-sm">Notifications</h3>
+                  {unreadCount > 0 && (
+                    <button onClick={markAllRead}
+                      className="text-xs text-primary-600 font-semibold hover:underline">
+                      Mark all read
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-72 overflow-y-auto divide-y divide-gray-50">
+                  {notifs.length === 0 ? (
+                    <div className="py-8 text-center text-gray-400 text-sm">No notifications</div>
+                  ) : notifs.map(n => (
+                    <div key={n.id}
+                      onClick={() => markRead(n.id)}
+                      className={`flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-gray-50 transition-colors ${!n.is_read ? "bg-primary-50/40" : ""}`}>
+                      <span className="text-xl flex-shrink-0 mt-0.5">{notifTypeIcon[n.type] || "🔔"}</span>
+                      <div className="flex-1 min-w-0">
+                        <p className={`text-sm font-semibold ${!n.is_read ? "text-primary-900" : "text-gray-800"} line-clamp-1`}>
+                          {n.title}
+                        </p>
+                        <p className="text-xs text-gray-500 mt-0.5 line-clamp-2">{n.message}</p>
+                        <p className="text-xs text-gray-400 mt-1">{formatDate(n.created_at)}</p>
+                      </div>
+                      {!n.is_read && <div className="w-2 h-2 bg-primary-600 rounded-full flex-shrink-0 mt-1.5" />}
+                    </div>
+                  ))}
+                </div>
+                <div className="p-3 border-t border-gray-100">
+                  <Link to="/notifications" onClick={() => setShowNotifs(false)}
+                    className="block text-center text-xs text-primary-600 font-semibold hover:underline">
+                    View all notifications →
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
+
+        {/* Pending alert */}
+        {pendingPayments.length > 0 && (
+          <div className="mt-4 bg-white/20 rounded-xl px-4 py-2.5 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Clock size={16} className="text-amber-300" />
+              <span className="text-sm font-semibold">
+                {pendingPayments.length} payment{pendingPayments.length > 1 ? "s" : ""} waiting for your review
+              </span>
+            </div>
+            <button onClick={() => setActiveTab("payments")}
+              className="text-xs bg-white/30 hover:bg-white/40 px-3 py-1 rounded-lg font-bold transition-colors">
+              Review now →
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard icon={Building2}     label="My Properties"    value={stats?.total_properties  || 0} color="blue" />
-        <StatCard icon={CalendarCheck} label="Total Bookings"   value={stats?.total_bookings    || 0} color="green" />
-        <StatCard icon={TrendingUp}    label="Active Bookings"  value={stats?.active_bookings   || 0} color="primary" />
-        <StatCard icon={DollarSign}    label="Revenue (ETB)"    value={formatETB(stats?.total_revenue || 0)} color="green" />
-      </div>
-      <div className="grid grid-cols-2 gap-4">
-        <StatCard icon={Clock}   label="Pending Payments" value={stats?.pending_payments || 0} color="amber" sub="Need your review" />
-        <StatCard icon={Users}   label="Total Tenants"    value={bookings.length}               color="purple" />
+        <StatCard icon={Building2}     label="My Properties"   value={stats?.total_properties  || 0} color="blue" />
+        <StatCard icon={CalendarCheck} label="Total Bookings"  value={stats?.total_bookings    || 0} color="green" />
+        <StatCard icon={TrendingUp}    label="Active Bookings" value={stats?.active_bookings   || 0} color="primary" />
+        <StatCard icon={DollarSign}    label="Revenue (ETB)"   value={formatETB(stats?.total_revenue || 0)} color="green" />
       </div>
 
-      {/* Properties */}
+      {/* My Properties */}
       {properties.length > 0 && (
         <div className="card overflow-hidden">
           <div className="flex items-center justify-between p-5 border-b border-gray-100">
             <h2 className="font-bold text-gray-900 flex items-center gap-2">
               <Building2 size={18} className="text-primary-600" /> My Properties
             </h2>
-            <Link to="/admin/owner/properties" className="text-sm text-primary-600 hover:underline font-semibold">View All →</Link>
+            <Link to="/admin/owner/properties" className="text-sm text-primary-600 font-semibold hover:underline">View All →</Link>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-0 divide-x divide-y divide-gray-50">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-gray-50">
             {properties.map(p => (
               <div key={p.id} className="flex gap-3 p-4 items-start">
                 <img src={buildImageUrl(p.primary_image)} alt=""
@@ -130,15 +237,13 @@ export default function OwnerDashboardPage() {
 
       {/* Bookings + Payments Tabs */}
       <div className="card overflow-hidden">
-        {/* Tab Headers */}
         <div className="flex border-b border-gray-100">
           {[
-            { id: "bookings", label: "Tenant Bookings", icon: CalendarCheck, count: bookings.length },
-            { id: "payments", label: "Payments", icon: CreditCard,
-              count: pendingPayments.length, badge: pendingPayments.length > 0 },
-          ].map(({ id, label, icon: Icon, count, badge }) => (
+            { id:"bookings", label:"Tenant Bookings", icon:CalendarCheck, count:bookings.length },
+            { id:"payments", label:"Payments",         icon:CreditCard,    count:pendingPayments.length, alert:pendingPayments.length > 0 },
+          ].map(({ id, label, icon:Icon, count, alert }) => (
             <button key={id} onClick={() => setActiveTab(id)}
-              className={`flex-1 flex items-center justify-center gap-2 px-4 py-4 text-sm font-semibold transition-colors border-b-2 ${
+              className={`flex-1 flex items-center justify-center gap-2 px-4 py-4 text-sm font-bold transition-colors border-b-2 ${
                 activeTab === id
                   ? "border-primary-600 text-primary-700 bg-primary-50"
                   : "border-transparent text-gray-500 hover:text-gray-700"
@@ -146,15 +251,15 @@ export default function OwnerDashboardPage() {
               <Icon size={16} />
               {label}
               {count > 0 && (
-                <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                  badge ? "bg-amber-500 text-white" : "bg-gray-200 text-gray-600"
-                }`}>{count}</span>
+                <span className={`text-xs font-black px-2 py-0.5 rounded-full ${alert ? "bg-amber-500 text-white" : "bg-gray-200 text-gray-600"}`}>
+                  {count}
+                </span>
               )}
             </button>
           ))}
         </div>
 
-        {/* ── Bookings Tab ── */}
+        {/* ── Bookings tab ── */}
         {activeTab === "bookings" && (
           bookings.length === 0 ? (
             <div className="py-16 text-center text-gray-400">
@@ -192,7 +297,7 @@ export default function OwnerDashboardPage() {
                         </div>
                       </td>
                       <td className="table-cell">
-                        <p className="font-medium truncate max-w-[120px]">{b.property_title}</p>
+                        <p className="font-medium truncate max-w-[130px]">{b.property_title}</p>
                         <p className="text-xs text-gray-400 capitalize">{b.property_type}</p>
                       </td>
                       <td className="table-cell text-gray-600">{formatDate(b.check_in_date)}</td>
@@ -212,7 +317,7 @@ export default function OwnerDashboardPage() {
           )
         )}
 
-        {/* ── Payments Tab ── */}
+        {/* ── Payments tab ── */}
         {activeTab === "payments" && (
           payments.length === 0 ? (
             <div className="py-16 text-center text-gray-400">
@@ -237,7 +342,7 @@ export default function OwnerDashboardPage() {
                 <tbody className="divide-y divide-gray-50">
                   {payments.map(p => (
                     <tr key={p.id} className={`hover:bg-gray-50 transition-colors ${
-                      (p.status === "pending" || p.status === "under_review") ? "bg-amber-50/30" : ""
+                      (p.status === "pending" || p.status === "under_review") ? "bg-amber-50/40" : ""
                     }`}>
                       <td className="table-cell font-mono text-xs text-primary-600">{p.payment_code}</td>
                       <td className="table-cell">
@@ -253,10 +358,13 @@ export default function OwnerDashboardPage() {
                       <td className="table-cell text-gray-400 text-xs">{formatDate(p.created_at)}</td>
                       <td className="table-cell">
                         <span className={statusBadge(p.status)}>{p.status}</span>
+                        {(p.status === "pending" || p.status === "under_review") && (
+                          <p className="text-[10px] text-amber-600 font-semibold mt-0.5">⏳ Needs review</p>
+                        )}
                       </td>
                       <td className="table-cell text-right">
                         <button onClick={() => { setSelected(p); setRemarks(""); }}
-                          className="flex items-center gap-1 text-xs text-primary-600 font-semibold hover:underline ml-auto">
+                          className="flex items-center gap-1 text-xs text-primary-600 font-bold hover:underline ml-auto">
                           <Eye size={13} /> Review
                         </button>
                       </td>
@@ -272,92 +380,153 @@ export default function OwnerDashboardPage() {
       {/* ── Payment Review Modal ── */}
       {selected && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between p-5 border-b border-gray-100 sticky top-0 bg-white">
+          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl max-h-[92vh] overflow-y-auto">
+
+            {/* Modal header */}
+            <div className="flex items-center justify-between p-5 border-b border-gray-100 sticky top-0 bg-white z-10">
               <div>
                 <h3 className="font-bold text-gray-900 text-lg">Review Payment</h3>
-                <p className="text-xs text-gray-500 mt-0.5">{selected.payment_code}</p>
+                <p className="text-xs text-gray-500 mt-0.5 font-mono">{selected.payment_code}</p>
               </div>
               <button onClick={() => setSelected(null)} className="p-2 rounded-xl text-gray-400 hover:bg-gray-100">
                 <X size={18} />
               </button>
             </div>
 
-            <div className="p-5 space-y-4">
-              {/* Payment Info */}
-              <div className="bg-gray-50 rounded-2xl p-4 space-y-2.5 text-sm">
-                {[
-                  ["Tenant",         selected.user_name],
-                  ["Property",       selected.property_title],
-                  ["Method",         selected.method?.replace("_", " ")],
-                  ["Amount",         formatETB(selected.amount)],
-                  ["Transaction ID", selected.transaction_id],
-                  ["Submitted",      formatDate(selected.created_at)],
-                ].map(([label, value]) => (
-                  <div key={label} className="flex justify-between items-start gap-4">
-                    <span className="text-gray-500 flex-shrink-0">{label}</span>
-                    <span className={`font-semibold text-right ${label === "Amount" ? "text-primary-700 text-lg" : "text-gray-800"}`}>
-                      {value}
-                    </span>
-                  </div>
-                ))}
-                <div className="flex items-center justify-between pt-1 border-t border-gray-200">
-                  <span className="text-gray-500">Status</span>
-                  <span className={statusBadge(selected.status)}>{selected.status}</span>
+            <div className="p-5 space-y-5">
+
+              {/* Tenant info */}
+              <div className="bg-gray-50 rounded-2xl p-4">
+                <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">👤 Tenant Details</p>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  {[
+                    ["Name",         selected.user_name],
+                    ["Email",        selected.user_email],
+                    ["Property",     selected.property_title],
+                    ["Booking Code", selected.booking_code],
+                  ].map(([label, value]) => (
+                    <div key={label}>
+                      <p className="text-xs text-gray-400">{label}</p>
+                      <p className="font-semibold text-gray-800 truncate">{value || "—"}</p>
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              {/* Screenshot */}
-              <div>
-                <p className="text-xs font-bold text-gray-500 uppercase mb-2">Payment Screenshot</p>
-                <img
-                  src={buildImageUrl(selected.screenshot_url)}
-                  alt="Payment proof"
-                  className="w-full rounded-2xl border-2 border-gray-200 max-h-72 object-contain bg-gray-50"
-                  onError={e => { e.target.src = "https://via.placeholder.com/400x200?text=Screenshot+unavailable"; }}
-                />
+              {/* Payment info */}
+              <div className="bg-primary-50 border border-primary-100 rounded-2xl p-4">
+                <p className="text-xs font-bold text-primary-700 uppercase tracking-wider mb-3">💳 Payment Details</p>
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Method</span>
+                    <span className="font-bold capitalize">{selected.method?.replace("_", " ")}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Amount</span>
+                    <span className="font-black text-primary-700 text-xl">{formatETB(selected.amount)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Transaction ID</span>
+                    <span className="font-mono text-xs bg-white px-2 py-1 rounded-lg border border-primary-200">{selected.transaction_id}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Payer Name</span>
+                    <span className="font-medium">{selected.payer_name || "—"}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Payer Phone</span>
+                    <span className="font-medium">{selected.payer_phone || "—"}</span>
+                  </div>
+                  <div className="flex justify-between items-center border-t border-primary-200 pt-2">
+                    <span className="text-gray-500">Status</span>
+                    <span className={statusBadge(selected.status)}>{selected.status}</span>
+                  </div>
+                </div>
               </div>
+
+              {/* Payment Screenshot */}
+              <div>
+                <p className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">📸 Payment Screenshot</p>
+                <div className="rounded-2xl overflow-hidden border-2 border-gray-200 bg-gray-50">
+                  <img
+                    src={buildImageUrl(selected.screenshot_url)}
+                    alt="Payment screenshot"
+                    className="w-full max-h-72 object-contain"
+                    onError={e => {
+                      if (!e.target.dataset.tried) {
+                        e.target.dataset.tried = "1";
+                        e.target.src = selected.screenshot_url;
+                      } else {
+                        e.target.src = "https://via.placeholder.com/400x200?text=Screenshot+unavailable";
+                      }
+                    }}
+                  />
+                </div>
+                <div className="flex justify-end mt-2">
+                  <a href={buildImageUrl(selected.screenshot_url)} target="_blank" rel="noopener noreferrer"
+                    className="text-xs text-primary-600 font-semibold hover:underline">
+                    Open full size ↗
+                  </a>
+                </div>
+              </div>
+
+              {/* Verification guide */}
+              {(selected.status === "pending" || selected.status === "under_review") && (
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-xs text-blue-800">
+                  <p className="font-bold mb-2">🔍 How to verify:</p>
+                  <ol className="space-y-1 list-decimal list-inside">
+                    <li>Check the payment method matches what's shown</li>
+                    <li>Verify the transaction amount equals <strong>{formatETB(selected.amount)}</strong></li>
+                    <li>Confirm the transaction ID matches: <strong className="font-mono">{selected.transaction_id}</strong></li>
+                    <li>Make sure the screenshot is genuine and unedited</li>
+                  </ol>
+                </div>
+              )}
 
               {/* Remarks */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Remarks <span className="text-gray-400 font-normal">(required for rejection)</span>
+                <label className="block text-sm font-bold text-gray-700 mb-1.5">
+                  Remarks
+                  {selected.status === "pending" && <span className="text-red-500 ml-0.5 font-normal text-xs"> (required for rejection)</span>}
                 </label>
-                <textarea className="input-field resize-none" rows={2}
-                  placeholder="Add notes about this payment..."
+                <textarea className="input-field resize-none" rows={3}
+                  placeholder="Add notes — required when rejecting so the user knows what to fix..."
                   value={remarks} onChange={e => setRemarks(e.target.value)} />
               </div>
 
-              {/* Actions */}
-              {(selected.status === "pending" || selected.status === "under_review") && (
-                <div className="grid grid-cols-3 gap-2">
-                  <button onClick={() => handleVerify("approved")} disabled={verifying}
-                    className="flex items-center justify-center gap-1.5 py-3 bg-green-600 text-white rounded-xl font-semibold text-sm hover:bg-green-700 disabled:opacity-50 transition-colors">
-                    <CheckCircle size={15} /> Approve
-                  </button>
-                  <button onClick={() => handleVerify("flagged")} disabled={verifying}
-                    className="flex items-center justify-center gap-1.5 py-3 bg-amber-500 text-white rounded-xl font-semibold text-sm hover:bg-amber-600 disabled:opacity-50 transition-colors">
-                    <Flag size={15} /> Flag
-                  </button>
-                  <button onClick={() => handleVerify("rejected")} disabled={verifying}
-                    className="flex items-center justify-center gap-1.5 py-3 bg-red-600 text-white rounded-xl font-semibold text-sm hover:bg-red-700 disabled:opacity-50 transition-colors">
-                    <XCircle size={15} /> Reject
-                  </button>
-                </div>
-              )}
-
-              {selected.status === "verified" && (
-                <div className="flex items-center gap-2 bg-green-50 border border-green-200 rounded-xl p-3 text-green-700 text-sm">
-                  <CheckCircle size={16} /> This payment has already been approved.
-                </div>
-              )}
-              {selected.status === "rejected" && (
-                <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-xl p-3 text-red-700 text-sm">
-                  <XCircle size={16} className="flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold">Payment was rejected</p>
-                    {selected.rejection_reason && <p className="text-xs mt-0.5">{selected.rejection_reason}</p>}
+              {/* Action buttons */}
+              {(selected.status === "pending" || selected.status === "under_review") ? (
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <button onClick={() => handleVerify("approved")} disabled={verifying}
+                      className="flex items-center justify-center gap-2 py-3 bg-green-600 text-white rounded-xl font-bold text-sm hover:bg-green-700 disabled:opacity-50 transition-colors">
+                      {verifying ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <CheckCircle size={16} />}
+                      ✅ Approve Payment
+                    </button>
+                    <button onClick={() => handleVerify("rejected")} disabled={verifying}
+                      className="flex items-center justify-center gap-2 py-3 bg-red-600 text-white rounded-xl font-bold text-sm hover:bg-red-700 disabled:opacity-50 transition-colors">
+                      {verifying ? <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <XCircle size={16} />}
+                      ❌ Reject Payment
+                    </button>
                   </div>
+                  <button onClick={() => handleVerify("flagged")} disabled={verifying}
+                    className="w-full flex items-center justify-center gap-2 py-2.5 bg-amber-500 text-white rounded-xl font-bold text-sm hover:bg-amber-600 disabled:opacity-50 transition-colors">
+                    <Flag size={15} /> 🚩 Flag for Further Review
+                  </button>
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-700 flex items-start gap-2">
+                    <AlertCircle size={12} className="flex-shrink-0 mt-0.5" />
+                    <span>The tenant will be notified by in-app notification after your decision.</span>
+                  </div>
+                </div>
+              ) : (
+                <div className={`rounded-xl p-3 text-sm font-semibold flex items-center gap-2 ${
+                  selected.status === "verified" ? "bg-green-50 text-green-700 border border-green-200" :
+                  selected.status === "rejected" ? "bg-red-50 text-red-700 border border-red-200" :
+                  "bg-gray-50 text-gray-600 border border-gray-200"
+                }`}>
+                  {selected.status === "verified" ? <CheckCircle size={16} /> : <XCircle size={16} />}
+                  Payment has been {selected.status}
+                  {selected.rejection_reason && <span className="font-normal"> — {selected.rejection_reason}</span>}
                 </div>
               )}
             </div>

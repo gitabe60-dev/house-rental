@@ -14,11 +14,29 @@ import (
 	"github.com/google/uuid"
 )
 
+// Accept ALL common image formats
 var allowedMimeTypes = map[string]bool{
-	"image/jpeg": true,
-	"image/png":  true,
-	"image/webp": true,
-	"image/gif":  true,
+	"image/jpeg":    true,
+	"image/jpg":     true,
+	"image/png":     true,
+	"image/gif":     true,
+	"image/webp":    true,
+	"image/bmp":     true,
+	"image/tiff":    true,
+	"image/svg+xml": true,
+	"image/x-icon":  true,
+	"image/heic":    true,
+	"image/heif":    true,
+	// Also allow if browser misdetects as octet-stream
+	"application/octet-stream": true,
+}
+
+// extensionAllowed — accept by file extension as fallback
+var allowedExtensions = map[string]bool{
+	".jpg": true, ".jpeg": true, ".png": true, ".gif": true,
+	".webp": true, ".bmp": true, ".tiff": true, ".tif": true,
+	".svg": true, ".ico": true, ".heic": true, ".heif": true,
+	".avif": true,
 }
 
 func SaveUploadedFile(file multipart.File, header *multipart.FileHeader) (string, int64, string, error) {
@@ -28,39 +46,49 @@ func SaveUploadedFile(file multipart.File, header *multipart.FileHeader) (string
 		return "", 0, "", fmt.Errorf("file too large: max %dMB allowed", config.App.MaxFileMB)
 	}
 
-	// Read first 512 bytes to detect MIME type
-	buf := make([]byte, 512)
-	n, err := file.Read(buf)
-	if err != nil && err != io.EOF {
-		return "", 0, "", fmt.Errorf("failed to read file: %w", err)
+	// Check extension first (most reliable for images)
+	ext := strings.ToLower(filepath.Ext(header.Filename))
+	if ext == "" {
+		ext = ".jpg"
 	}
-	mimeType := http.DetectContentType(buf[:n])
-
-	if !allowedMimeTypes[mimeType] {
-		return "", 0, "", fmt.Errorf("invalid file type: %s", mimeType)
+	if !allowedExtensions[ext] {
+		// Try detecting by MIME
+		buf := make([]byte, 512)
+		n, _ := file.Read(buf)
+		mimeType := http.DetectContentType(buf[:n])
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			return "", 0, "", fmt.Errorf("failed to seek: %w", err)
+		}
+		if !allowedMimeTypes[mimeType] {
+			return "", 0, "", fmt.Errorf("unsupported file type. Please upload an image (JPG, PNG, WEBP, GIF, BMP, etc.)")
+		}
 	}
 
-	// Reset file reader
+	// Reset to beginning
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return "", 0, "", fmt.Errorf("failed to seek file: %w", err)
+		return "", 0, "", fmt.Errorf("failed to seek: %w", err)
 	}
 
-	// Build subfolder by date
+	// Detect MIME type
+	buf512 := make([]byte, 512)
+	n, _ := file.Read(buf512)
+	mimeType := http.DetectContentType(buf512[:n])
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return "", 0, "", fmt.Errorf("failed to seek: %w", err)
+	}
+
+	// Build upload directory by year/month
 	dateFolder := time.Now().Format("2006/01")
-	uploadDir := filepath.Join(config.App.UploadDir, dateFolder)
+	uploadDir  := filepath.Join(config.App.UploadDir, dateFolder)
 	if err := os.MkdirAll(uploadDir, 0755); err != nil {
 		return "", 0, "", fmt.Errorf("failed to create upload dir: %w", err)
 	}
 
-	// Generate unique filename
-	ext := filepath.Ext(header.Filename)
-	if ext == "" {
-		ext = extensionFromMime(mimeType)
-	}
+	// Generate unique filename preserving original extension
 	filename := uuid.New().String() + ext
-	filePath := filepath.Join(uploadDir, filename)
+	filePath  := filepath.Join(uploadDir, filename)
 
-	// Create destination file
+	// Write file
 	dst, err := os.Create(filePath)
 	if err != nil {
 		return "", 0, "", fmt.Errorf("failed to create file: %w", err)
@@ -72,21 +100,7 @@ func SaveUploadedFile(file multipart.File, header *multipart.FileHeader) (string
 		return "", 0, "", fmt.Errorf("failed to save file: %w", err)
 	}
 
-	// Return relative URL path
-	relativePath := strings.TrimPrefix(filePath, ".")
+	// Return URL path relative to uploads dir
+	relativePath := "/" + strings.TrimPrefix(filepath.ToSlash(filePath), ".")
 	return relativePath, written, mimeType, nil
-}
-
-func extensionFromMime(mime string) string {
-	switch mime {
-	case "image/jpeg":
-		return ".jpg"
-	case "image/png":
-		return ".png"
-	case "image/webp":
-		return ".webp"
-	case "image/gif":
-		return ".gif"
-	}
-	return ".bin"
 }
