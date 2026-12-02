@@ -3,9 +3,12 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Bell, Menu, X, Home, User, LogOut, ChevronDown, Heart, Settings } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { notificationsAPI } from "../../api";
+import LanguageSwitcher from "../common/LanguageSwitcher";
+import { useLang } from "../../context/LanguageContext";
 
 export default function Navbar() {
   const { user, logout, isRole } = useAuth();
+  const { t } = useLang();
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen]       = useState(false);
@@ -55,15 +58,18 @@ export default function Navbar() {
 
           {/* Desktop Nav */}
           <div className="hidden md:flex items-center gap-6">
-            <Link to="/" className="text-sm font-medium text-gray-600 hover:text-primary-600 transition-colors">Home</Link>
-            <Link to="/properties" className="text-sm font-medium text-gray-600 hover:text-primary-600 transition-colors">Properties</Link>
-            <Link to="/properties?type=house" className="text-sm font-medium text-gray-600 hover:text-primary-600 transition-colors">Houses</Link>
-            <Link to="/properties?type=apartment" className="text-sm font-medium text-gray-600 hover:text-primary-600 transition-colors">Apartments</Link>
-            <Link to="/properties?type=office" className="text-sm font-medium text-gray-600 hover:text-primary-600 transition-colors">Offices</Link>
+            <Link to="/" className="text-sm font-medium text-gray-600 hover:text-primary-600 transition-colors">{t("nav.home")}</Link>
+            <Link to="/properties" className="text-sm font-medium text-gray-600 hover:text-primary-600 transition-colors">{t("nav.properties")}</Link>
+            <Link to="/properties?type=house" className="text-sm font-medium text-gray-600 hover:text-primary-600 transition-colors">{t("types.houses")}</Link>
+            <Link to="/properties?type=apartment" className="text-sm font-medium text-gray-600 hover:text-primary-600 transition-colors">{t("types.apartments")}</Link>
+            <Link to="/properties?type=office" className="text-sm font-medium text-gray-600 hover:text-primary-600 transition-colors">{t("types.offices")}</Link>
           </div>
 
           {/* Right side */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
+            {/* Language Switcher — always visible */}
+            <LanguageSwitcher />
+
             {user ? (
               <>
                 {/* Notification Bell */}
@@ -99,20 +105,20 @@ export default function Navbar() {
                       </div>
                       <Link to={dashboardPath()} onClick={() => setDropOpen(false)}
                         className="flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50">
-                        <Settings size={15} /> Dashboard
+                        <Settings size={15} /> {t("nav.dashboard")}
                       </Link>
                       <Link to="/favorites" onClick={() => setDropOpen(false)}
                         className="flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50">
-                        <Heart size={15} /> Favorites
+                        <Heart size={15} /> {t("nav.favorites")}
                       </Link>
                       <Link to="/settings" onClick={() => setDropOpen(false)}
                         className="flex items-center gap-3 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50">
-                        <User size={15} /> Profile
+                        <User size={15} /> {t("nav.profile")}
                       </Link>
                       <hr className="my-1 border-gray-100" />
                       <button onClick={handleLogout}
                         className="flex w-full items-center gap-3 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50">
-                        <LogOut size={15} /> Sign Out
+                        <LogOut size={15} /> {t("nav.signOut")}
                       </button>
                     </div>
                   )}
@@ -120,8 +126,8 @@ export default function Navbar() {
               </>
             ) : (
               <div className="flex items-center gap-2">
-                <Link to="/login" className="btn-ghost text-sm">Sign In</Link>
-                <Link to="/register" className="btn-primary text-sm">Get Started</Link>
+                <Link to="/login" className="btn-ghost text-sm">{t("nav.signIn")}</Link>
+                <Link to="/register" className="btn-primary text-sm">{t("nav.getStarted")}</Link>
               </div>
             )}
 
@@ -135,16 +141,22 @@ export default function Navbar() {
         {/* Mobile Menu */}
         {menuOpen && (
           <div className="md:hidden border-t border-gray-100 py-3 space-y-1">
-            {["/ → Home", "/properties → Properties", "/properties?type=house → Houses",
-              "/properties?type=apartment → Apartments", "/properties?type=office → Offices"].map((item) => {
-              const [path, label] = item.split(" → ");
-              return (
-                <Link key={path} to={path} onClick={() => setMenuOpen(false)}
-                  className="block px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg">
-                  {label}
-                </Link>
-              );
-            })}
+            {[
+              ["/",                                     t("nav.home")],
+              ["/properties",                           t("nav.properties")],
+              ["/properties?type=house",                t("types.houses")],
+              ["/properties?type=apartment",            t("types.apartments")],
+              ["/properties?type=office",               t("types.offices")],
+            ].map(([path, label]) => (
+              <Link key={path} to={path} onClick={() => setMenuOpen(false)}
+                className="block px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg">
+                {label}
+              </Link>
+            ))}
+            {/* Mobile language switcher */}
+            <div className="px-4 py-2">
+              <LanguageSwitcher />
+            </div>
           </div>
         )}
       </div>

@@ -5,6 +5,7 @@ import {
   CalendarCheck, Settings, LogOut, Shield, DollarSign,
   Home, ChevronLeft, HeadphonesIcon, Star, Bell
 } from "lucide-react";
+import LanguageSwitcher from "../common/LanguageSwitcher";
 
 const superAdminLinks = [
   { to: "/admin/super",            icon: LayoutDashboard, label: "Dashboard" },
@@ -118,8 +119,14 @@ export default function DashboardSidebar({ collapsed, onToggle }) {
         ))}
       </nav>
 
-      {/* Bottom - Logout only */}
-      <div className="border-t border-gray-100 p-3">
+      {/* Bottom - Language + Logout */}
+      <div className="border-t border-gray-100 p-3 space-y-1">
+        {/* Language switcher in sidebar */}
+        {!collapsed && (
+          <div className="px-1 pb-1">
+            <LanguageSwitcher />
+          </div>
+        )}
         <button onClick={handleLogout}
           className={`flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-medium text-red-500 hover:bg-red-50 transition-colors ${collapsed ? "justify-center" : ""}`}
           title={collapsed ? "Sign Out" : undefined}>

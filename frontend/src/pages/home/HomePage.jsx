@@ -5,16 +5,18 @@ import { propertiesAPI, citiesAPI } from "../../api";
 import PropertyCard from "../../components/common/PropertyCard";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 import CitySearchDropdown from "../../components/common/CitySearchDropdown";
+import { useLang } from "../../context/LanguageContext";
 
-const TYPES = [
-  { key: "house",     label: "Houses",     emoji: "🏠", desc: "Private homes for families",    color: "from-blue-500 to-blue-700" },
-  { key: "apartment", label: "Apartments", emoji: "🏢", desc: "Modern apartment complexes",     color: "from-purple-500 to-purple-700" },
-  { key: "office",    label: "Offices",    emoji: "🏗️", desc: "Workspaces & commercial units",  color: "from-green-500 to-green-700" },
-  { key: "other",     label: "Others",     emoji: "🏘️", desc: "Shops, halls & more",            color: "from-orange-500 to-orange-700" },
-];
+  const TYPES = [
+    { key: "house",     label: t("types.houses"),     emoji: "🏠", desc: t("home.browseByType"), color: "from-blue-500 to-blue-700" },
+    { key: "apartment", label: t("types.apartments"), emoji: "🏢", desc: t("home.browseByType"), color: "from-purple-500 to-purple-700" },
+    { key: "office",    label: t("types.offices"),    emoji: "🏗️", desc: t("home.browseByType"), color: "from-green-500 to-green-700" },
+    { key: "other",     label: t("types.others"),     emoji: "🏘️", desc: t("home.browseByType"), color: "from-orange-500 to-orange-700" },
+  ];
 
 export default function HomePage() {
   const navigate = useNavigate();
+  const { t } = useLang();
   const [cities, setCities]         = useState([]);
   const [grouped, setGrouped]       = useState(null);
   const [loading, setLoading]       = useState(true);
@@ -76,11 +78,11 @@ export default function HomePage() {
               <span>🇪🇹</span> Ethiopia's #1 Rental Platform
             </div>
             <h1 className="text-4xl md:text-6xl font-extrabold leading-tight mb-5">
-              Find Your Perfect
-              <span className="block text-yellow-300">Rental in Ethiopia</span>
+              {t("home.heroTitle")}
+              <span className="block text-yellow-300">{t("home.heroSubtitle")}</span>
             </h1>
             <p className="text-primary-200 text-lg mb-10 max-w-xl mx-auto">
-              Browse houses, apartments, offices across major Ethiopian cities. All prices in ETB.
+              {t("home.heroDesc")}
             </p>
 
             {/* Global Search Bar */}
@@ -102,7 +104,7 @@ export default function HomePage() {
                 </select>
               </div>
               <button onClick={handleGlobalSearch} className="btn-primary px-8 py-2.5 rounded-xl flex-shrink-0">
-                <Search size={18} /> Search
+                <Search size={18} /> {t("home.searchBtn")}
               </button>
             </div>
           </div>
@@ -120,7 +122,7 @@ export default function HomePage() {
 
       {/* ── Property Type Cards ───────────────────────────────────── */}
       <section className="page-container py-10">
-        <h2 className="section-title text-center mb-6">Browse by Property Type</h2>
+        <h2 className="section-title text-center mb-6">{t("home.browseByType")}</h2>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {TYPES.map(({ key, label, emoji, desc, color }) => (
             <button key={key} onClick={() => navigate(`/properties?type=${key}`)}
@@ -166,11 +168,11 @@ export default function HomePage() {
                     className="w-48"
                   />
                   <button onClick={() => handleGroupSearch(key)} className="btn-secondary text-sm">
-                    <Search size={13} /> Search
+                    <Search size={13} /> {t("home.searchBtn")}
                   </button>
                   <button onClick={() => navigate(`/properties?type=${key}`)}
                     className="btn-ghost text-sm flex items-center gap-1">
-                    All {label} <ChevronRight size={14} />
+                    {t("home.viewAll")} <ChevronRight size={14} />
                   </button>
                 </div>
               </div>
@@ -202,12 +204,12 @@ export default function HomePage() {
       {/* ── Why Us ────────────────────────────────────────────────── */}
       <section className="bg-primary-900 text-white py-16 mt-8">
         <div className="page-container">
-          <h2 className="text-3xl font-bold text-center mb-10">Why Choose RentEt?</h2>
+          <h2 className="text-3xl font-bold text-center mb-10">{t("home.whyChoose")}</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             {[
-              { icon: Shield, title: "Verified Listings",  desc: "Every property verified by our city sub-admins before going live." },
-              { icon: Star,   title: "ETB Pricing",        desc: "Transparent pricing in Ethiopian Birr — no hidden fees." },
-              { icon: Clock,  title: "Easy 3-Step Booking",desc: "Select → Book → Pay. Confirmed within 24 hours." },
+              { icon: Shield, title: t("home.verified"),    desc: t("home.verifiedDesc") },
+              { icon: Star,   title: t("home.etbPricing"),  desc: t("home.etbDesc") },
+              { icon: Clock,  title: t("home.easyBooking"), desc: t("home.easyDesc") },
             ].map(({ icon: Icon, title, desc }) => (
               <div key={title} className="text-center">
                 <div className="w-14 h-14 bg-primary-700 rounded-2xl flex items-center justify-center mx-auto mb-4">
