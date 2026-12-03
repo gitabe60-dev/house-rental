@@ -4,10 +4,12 @@ import { formatETB, buildImageUrl, propertyTypeLabel, statusBadge } from "../../
 import { useState } from "react";
 import { reviewsAPI } from "../../api";
 import { useAuth } from "../../context/AuthContext";
+import { useLang } from "../../context/LanguageContext";
 import toast from "react-hot-toast";
 
 export default function PropertyCard({ property, onFavoriteChange }) {
   const { user } = useAuth();
+  const { t } = useLang();
   const [faving, setFaving] = useState(false);
   const [favorited, setFavorited] = useState(false);
 
@@ -93,7 +95,7 @@ export default function PropertyCard({ property, onFavoriteChange }) {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-lg font-bold text-primary-700">{formatETB(property.monthly_price)}</p>
-            <p className="text-xs text-gray-400">per month</p>
+            <p className="text-xs text-gray-400">{t("property.perMonth")}</p>
           </div>
 
           <div className="flex flex-col items-end gap-1">
@@ -104,7 +106,7 @@ export default function PropertyCard({ property, onFavoriteChange }) {
                 <span className="text-gray-400 font-normal">({property.review_count})</span>
               </div>
             )}
-            <span className="btn-primary text-xs px-3 py-1">Book Now</span>
+            <span className="btn-primary text-xs px-3 py-1">{t("property.bookNow")}</span>
           </div>
         </div>
       </div>

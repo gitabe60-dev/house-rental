@@ -6,11 +6,13 @@ import PropertyCard from "../../components/common/PropertyCard";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 import Pagination from "../../components/common/Pagination";
 import CitySearchDropdown from "../../components/common/CitySearchDropdown";
+import { useLang } from "../../context/LanguageContext";
 
 const TYPES = ["house", "apartment", "office", "other"];
 
 export default function PropertyListPage() {
   const [sp, setSp] = useSearchParams();
+  const { t } = useLang();
   const [properties, setProperties] = useState([]);
   const [meta, setMeta]             = useState(null);
   const [loading, setLoading]       = useState(true);
@@ -45,9 +47,9 @@ export default function PropertyListPage() {
   return (
     <div className="page-container py-8">
       <div className="mb-6">
-        <h1 className="text-3xl font-bold text-gray-900">Browse Properties</h1>
+        <h1 className="text-3xl font-bold text-gray-900">{t("nav.properties")}</h1>
         <p className="text-gray-500 mt-1">
-          {meta ? `${meta.total} properties found` : "Loading…"}
+          {meta ? `${meta.total} ${t("property.found")}` : `${t("common.loading")}`}
         </p>
       </div>
 
@@ -87,7 +89,7 @@ export default function PropertyListPage() {
           </select>
 
           <button onClick={() => setShowFilters(!showFilters)} className="btn-secondary flex-shrink-0">
-            <SlidersHorizontal size={16} /> Filters
+            <SlidersHorizontal size={16} /> {t("common.filter")}
           </button>
         </div>
 
