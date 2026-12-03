@@ -37,9 +37,9 @@ import CitiesPage         from "./pages/admin/superadmin/CitiesPage";
 import SubAdminsPage      from "./pages/admin/superadmin/SubAdminsPage";
 
 // Sub Admin
-import SubDashboardPage  from "./pages/admin/subadmin/SubDashboardPage";
-import SubPropertiesPage from "./pages/admin/subadmin/SubPropertiesPage";
-import SubOwnersPage     from "./pages/admin/subadmin/SubOwnersPage";
+import SubDashboardPage   from "./pages/admin/subadmin/SubDashboardPage";
+import SubPropertiesPage  from "./pages/admin/subadmin/SubPropertiesPage";
+import SubOwnersPage      from "./pages/admin/subadmin/SubOwnersPage";
 import ApartmentRoomsPage from "./pages/admin/subadmin/ApartmentRoomsPage";
 
 // Owner
@@ -48,7 +48,8 @@ import OwnerBookingsPage   from "./pages/admin/owner/OwnerBookingsPage";
 import OwnerPaymentsPage   from "./pages/admin/owner/OwnerPaymentsPage";
 import OwnerPropertiesPage from "./pages/admin/owner/OwnerPropertiesPage";
 
-// Public layout with Navbar + Footer
+// ── Layouts ───────────────────────────────────────────────────────────────────
+
 function PublicLayout() {
   return (
     <div className="flex flex-col min-h-screen">
@@ -59,10 +60,8 @@ function PublicLayout() {
   );
 }
 
-// Redirect already-logged-in users away from auth pages
 function GuestRoute({ children }) {
   const { user, loading } = useAuth();
-  // Show nothing while loading to avoid flash
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center">
       <div className="w-8 h-8 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
@@ -75,7 +74,6 @@ function GuestRoute({ children }) {
   return children;
 }
 
-// Require login
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) return null;
@@ -83,76 +81,80 @@ function ProtectedRoute({ children }) {
   return children;
 }
 
+// ── App ───────────────────────────────────────────────────────────────────────
+
 export default function App() {
   return (
     <AuthProvider>
       <LanguageProvider>
         <BrowserRouter>
-        <Toaster position="top-right"
-          toastOptions={{
-            duration: 3500,
-            style: { borderRadius: "12px", fontSize: "14px" },
-            success: { iconTheme: { primary: "#2563eb", secondary: "#fff" } },
-          }} />
+          <Toaster
+            position="top-right"
+            toastOptions={{
+              duration: 3500,
+              style: { borderRadius: "12px", fontSize: "14px" },
+              success: { iconTheme: { primary: "#2563eb", secondary: "#fff" } },
+            }}
+          />
+          <Routes>
 
-        <Routes>
+            {/* ── Auth (no navbar) ──────────────────────────────────── */}
+            <Route path="/login"    element={<GuestRoute><LoginPage /></GuestRoute>} />
+            <Route path="/register" element={<GuestRoute><RegisterPage /></GuestRoute>} />
 
-          {/* ── Auth ──────────────────────────────────────────────── */}
-          <Route path="/login"    element={<GuestRoute><LoginPage /></GuestRoute>} />
-          <Route path="/register" element={<GuestRoute><RegisterPage /></GuestRoute>} />
+            {/* ── Public (Navbar + Footer) ──────────────────────────── */}
+            <Route element={<PublicLayout />}>
+              <Route path="/"               element={<HomePage />} />
+              <Route path="/properties"     element={<PropertyListPage />} />
+              <Route path="/properties/:id" element={<PropertyDetailPage />} />
+              <Route path="/booking/new"    element={<ProtectedRoute><BookingFormPage /></ProtectedRoute>} />
+              <Route path="/payment/new"    element={<ProtectedRoute><PaymentPage /></ProtectedRoute>} />
+              <Route path="/payment/success" element={<ProtectedRoute><PaymentSuccessPage /></ProtectedRoute>} />
+            </Route>
 
-          {/* ── Public (Navbar + Footer) ──────────────────────────── */}
-          <Route element={<PublicLayout />}>
-            <Route path="/"               element={<HomePage />} />
-            <Route path="/properties"     element={<PropertyListPage />} />
-            <Route path="/properties/:id" element={<PropertyDetailPage />} />
-            <Route path="/booking/new"      element={<ProtectedRoute><BookingFormPage /></ProtectedRoute>} />
-            <Route path="/payment/new"      element={<ProtectedRoute><PaymentPage /></ProtectedRoute>} />
-            <Route path="/payment/success"  element={<ProtectedRoute><PaymentSuccessPage /></ProtectedRoute>} />
-          </Route>
+            {/* ── User Dashboard ────────────────────────────────────── */}
+            <Route element={<DashboardLayout allowedRoles={["user"]} />}>
+              <Route path="/dashboard"           element={<UserDashboardPage />} />
+              <Route path="/dashboard/bookings"  element={<BookingsListPage />} />
+              <Route path="/dashboard/payments"  element={<UserPaymentsPage />} />
+              <Route path="/notifications"       element={<NotificationsPage />} />
+              <Route path="/support"             element={<SupportPage />} />
+              <Route path="/favorites"           element={<FavoritesPage />} />
+              <Route path="/dashboard/settings"  element={<SettingsPage />} />
+            </Route>
 
-          {/* ── User Dashboard ────────────────────────────────────── */}
-          <Route element={<DashboardLayout allowedRoles={["user"]} />}>
-            <Route path="/dashboard"           element={<UserDashboardPage />} />
-            <Route path="/dashboard/bookings"  element={<BookingsListPage />} />
-            <Route path="/dashboard/payments"  element={<UserPaymentsPage />} />
-            <Route path="/notifications"       element={<NotificationsPage />} />
-            <Route path="/support"             element={<SupportPage />} />
-            <Route path="/favorites"           element={<FavoritesPage />} />
-            <Route path="/dashboard/settings"  element={<SettingsPage />} />
-          </Route>
+            {/* ── Super Admin ───────────────────────────────────────── */}
+            <Route element={<DashboardLayout allowedRoles={["super_admin"]} />}>
+              <Route path="/admin/super"            element={<SuperDashboardPage />} />
+              <Route path="/admin/super/cities"     element={<CitiesPage />} />
+              <Route path="/admin/super/subadmins"  element={<SubAdminsPage />} />
+              <Route path="/admin/super/settings"   element={<SettingsPage />} />
+            </Route>
 
-          {/* ── Super Admin ───────────────────────────────────────── */}
-          <Route element={<DashboardLayout allowedRoles={["super_admin"]} />}>
-            <Route path="/admin/super"            element={<SuperDashboardPage />} />
-            <Route path="/admin/super/cities"     element={<CitiesPage />} />
-            <Route path="/admin/super/subadmins"  element={<SubAdminsPage />} />
-            <Route path="/admin/super/settings"   element={<SettingsPage />} />
-          </Route>
+            {/* ── Sub Admin ─────────────────────────────────────────── */}
+            <Route element={<DashboardLayout allowedRoles={["sub_admin"]} />}>
+              <Route path="/admin/sub"                   element={<SubDashboardPage />} />
+              <Route path="/admin/sub/properties"        element={<SubPropertiesPage />} />
+              <Route path="/admin/sub/owners"            element={<SubOwnersPage />} />
+              <Route path="/admin/sub/rooms/:propertyId" element={<ApartmentRoomsPage />} />
+              <Route path="/admin/sub/settings"          element={<SettingsPage />} />
+            </Route>
 
-          {/* ── Sub Admin ─────────────────────────────────────────── */}
-          <Route element={<DashboardLayout allowedRoles={["sub_admin"]} />}>
-            <Route path="/admin/sub"                    element={<SubDashboardPage />} />
-            <Route path="/admin/sub/properties"         element={<SubPropertiesPage />} />
-            <Route path="/admin/sub/owners"             element={<SubOwnersPage />} />
-            <Route path="/admin/sub/rooms/:propertyId"  element={<ApartmentRoomsPage />} />
-            <Route path="/admin/sub/settings"           element={<SettingsPage />} />
-          </Route>
+            {/* ── Owner ─────────────────────────────────────────────── */}
+            <Route element={<DashboardLayout allowedRoles={["owner"]} />}>
+              <Route path="/admin/owner"            element={<OwnerDashboardPage />} />
+              <Route path="/admin/owner/bookings"   element={<OwnerBookingsPage />} />
+              <Route path="/admin/owner/payments"   element={<OwnerPaymentsPage />} />
+              <Route path="/admin/owner/properties" element={<OwnerPropertiesPage />} />
+              <Route path="/admin/owner/settings"   element={<SettingsPage />} />
+            </Route>
 
-          {/* ── Owner ─────────────────────────────────────────────── */}
-          <Route element={<DashboardLayout allowedRoles={["owner"]} />}>
-            <Route path="/admin/owner"             element={<OwnerDashboardPage />} />
-            <Route path="/admin/owner/bookings"    element={<OwnerBookingsPage />} />
-            <Route path="/admin/owner/payments"    element={<OwnerPaymentsPage />} />
-            <Route path="/admin/owner/properties"  element={<OwnerPropertiesPage />} />
-            <Route path="/admin/owner/settings"    element={<SettingsPage />} />
-          </Route>
+            {/* 404 */}
+            <Route path="*" element={<Navigate to="/" replace />} />
 
-          {/* 404 */}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </LanguageProvider>
-  </AuthProvider>
+          </Routes>
+        </BrowserRouter>
+      </LanguageProvider>
+    </AuthProvider>
   );
 }
