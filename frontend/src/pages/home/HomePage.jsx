@@ -7,16 +7,18 @@ import LoadingSpinner from "../../components/common/LoadingSpinner";
 import CitySearchDropdown from "../../components/common/CitySearchDropdown";
 import { useLang } from "../../context/LanguageContext";
 
-  const TYPES = [
-    { key: "house",     label: t("types.houses"),     emoji: "🏠", desc: t("home.browseByType"), color: "from-blue-500 to-blue-700" },
-    { key: "apartment", label: t("types.apartments"), emoji: "🏢", desc: t("home.browseByType"), color: "from-purple-500 to-purple-700" },
-    { key: "office",    label: t("types.offices"),    emoji: "🏗️", desc: t("home.browseByType"), color: "from-green-500 to-green-700" },
-    { key: "other",     label: t("types.others"),     emoji: "🏘️", desc: t("home.browseByType"), color: "from-orange-500 to-orange-700" },
-  ];
-
 export default function HomePage() {
   const navigate = useNavigate();
   const { t } = useLang();
+
+  // TYPES must be INSIDE component so t() is available
+  const TYPES = [
+    { key: "house",     label: t("types.houses"),     emoji: "🏠", desc: "Private homes for families",    color: "from-blue-500 to-blue-700" },
+    { key: "apartment", label: t("types.apartments"), emoji: "🏢", desc: "Modern apartment complexes",    color: "from-purple-500 to-purple-700" },
+    { key: "office",    label: t("types.offices"),    emoji: "🏗️", desc: "Workspaces & commercial units", color: "from-green-500 to-green-700" },
+    { key: "other",     label: t("types.others"),     emoji: "🏘️", desc: "Shops, halls & more",           color: "from-orange-500 to-orange-700" },
+  ];
+
   const [cities, setCities]         = useState([]);
   const [grouped, setGrouped]       = useState(null);
   const [loading, setLoading]       = useState(true);
