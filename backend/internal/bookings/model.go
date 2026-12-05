@@ -38,6 +38,8 @@ type Booking struct {
 	RoomID             string     `json:"room_id,omitempty"`
 	RoomNumber         string     `json:"room_number,omitempty"`
 	RoomType           string     `json:"room_type,omitempty"`
+	NationalIDURL      string     `json:"national_id_url,omitempty"`
+	NationalIDType     string     `json:"national_id_type,omitempty"`
 }
 
 type CreateBookingRequest struct {
@@ -47,6 +49,8 @@ type CreateBookingRequest struct {
 	CheckOutDate    string `json:"check_out_date" binding:"required"`
 	NumberOfGuests  int    `json:"number_of_guests" binding:"min=1"`
 	SpecialRequests string `json:"special_requests"`
+	NationalIDURL   string `json:"national_id_url"`
+	NationalIDType  string `json:"national_id_type"`
 }
 
 type CancelBookingRequest struct {

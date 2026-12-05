@@ -10,6 +10,11 @@ import (
 	"time"
 )
 
+func nilIfEmpty(s string) interface{} {
+	if s == "" { return nil }
+	return s
+}
+
 type Service struct {
 	db *sql.DB
 }
@@ -149,14 +154,15 @@ func (s *Service) Create(req CreateBookingRequest, userID string) (*Booking, err
 			room_id,
 			check_in_date, check_out_date, number_of_guests, number_of_months,
 			monthly_price, subtotal, service_fee, tax_amount, total_amount,
-			currency, status, special_requests
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'pending',$17)
+			currency, status, special_requests, national_id_url, national_id_type
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,'pending',$17,$18,$19)
 		RETURNING id`,
 		code, userID, req.PropertyID, ownerID, prop.SubAdminID,
 		roomID,
 		req.CheckInDate, req.CheckOutDate, guests, calc.NumberOfMonths,
 		calc.MonthlyPrice, calc.Subtotal, calc.ServiceFee, calc.TaxAmount, calc.TotalAmount,
 		calc.Currency, req.SpecialRequests,
+		nilIfEmpty(req.NationalIDURL), nilIfEmpty(req.NationalIDType),
 	).Scan(&id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create booking: %w", err)

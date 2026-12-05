@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Phone, Mail, MapPin } from "lucide-react";
+import { Phone, Mail, MapPin, Home } from "lucide-react";
 import { useLang } from "../../context/LanguageContext";
 
 export default function Footer() {
@@ -19,15 +19,21 @@ export default function Footer() {
                 Rent<span className="text-primary-400">Et</span>
               </span>
             </div>
-            <p className="text-sm leading-relaxed text-gray-400">{t("footer.tagline")}</p>
+            <p className="text-sm leading-relaxed text-gray-400">
+              Ethiopia's premier rental management platform. Find houses, apartments, and offices across all major cities.
+            </p>
           </div>
 
           {/* Property Types */}
           <div>
-            <h4 className="font-semibold text-white mb-4">{t("footer.browse")}</h4>
+            <h4 className="font-semibold text-white mb-4">Browse Properties</h4>
             <ul className="space-y-2.5 text-sm">
-              {[["Houses", "/properties?type=house"], ["Apartments", "/properties?type=apartment"],
-                ["Offices", "/properties?type=office"], ["Others", "/properties?type=other"]].map(([label, path]) => (
+              {[
+                [t("houses"),     "/properties?type=house"],
+                [t("apartments"), "/properties?type=apartment"],
+                [t("offices"),    "/properties?type=office"],
+                [t("others"),     "/properties?type=other"],
+              ].map(([label, path]) => (
                 <li key={path}>
                   <Link to={path} className="hover:text-primary-400 transition-colors">{label}</Link>
                 </li>
@@ -37,9 +43,14 @@ export default function Footer() {
 
           {/* Quick Links */}
           <div>
-            <h4 className="font-semibold text-white mb-4">{t("footer.quickLinks")}</h4>
+            <h4 className="font-semibold text-white mb-4">Quick Links</h4>
             <ul className="space-y-2.5 text-sm">
-              {[["Register","/register",t("footer.register")], ["Sign In","/login",t("footer.signIn")], ["Support","/support",t("admin.dashboard")], ["Favorites","/favorites",t("nav.favorites")]].map(([, path, label]) => (
+              {[
+                ["Register",    "/register"],
+                [t("signIn"),   "/login"],
+                ["Support",     "/support"],
+                [t("favorites"),"/favorites"],
+              ].map(([label, path]) => (
                 <li key={path}>
                   <Link to={path} className="hover:text-primary-400 transition-colors">{label}</Link>
                 </li>
@@ -49,7 +60,7 @@ export default function Footer() {
 
           {/* Contact */}
           <div>
-            <h4 className="font-semibold text-white mb-4">{t("footer.contact")}</h4>
+            <h4 className="font-semibold text-white mb-4">Contact Us</h4>
             <ul className="space-y-2.5 text-sm">
               <li className="flex items-center gap-2"><MapPin size={14} className="text-primary-400 flex-shrink-0" /> Addis Ababa, Ethiopia</li>
               <li className="flex items-center gap-2"><Phone size={14} className="text-primary-400 flex-shrink-0" /> +251 911 000 000</li>
@@ -60,8 +71,8 @@ export default function Footer() {
       </div>
       <div className="border-t border-gray-800 py-4">
         <div className="page-container flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-gray-500">
-          <span>{t("footer.rights")}</span>
-          <span>{t("footer.prices")}</span>
+          <span>© 2024 RentEt. All rights reserved.</span>
+          <span>Prices in Ethiopian Birr (ETB)</span>
         </div>
       </div>
     </footer>

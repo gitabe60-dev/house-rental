@@ -39,15 +39,19 @@ export const propertiesAPI = {
 
 // ─── Bookings ─────────────────────────────────────────────────────────────────
 export const bookingsAPI = {
-  calcPrice:   (p) => api.get("/bookings/calculate-price", { params: p }),
-  create:      (d) => api.post("/bookings", d),
-  getOne:      (id) => api.get(`/bookings/${id}`),
-  my:          (p) => api.get("/bookings/my", { params: p }),
-  owner:       (p) => api.get("/bookings/owner", { params: p }),
-  adminList:   (p) => api.get("/admin/bookings", { params: p }),
-  updateStatus:(id, d) => api.patch(`/bookings/${id}/status`, d),
-  cancel:      (id, d) => api.post(`/bookings/${id}/cancel`, d),
-  history:     (id) => api.get(`/bookings/${id}/history`),
+  calcPrice:    (p)    => api.get("/bookings/calculate-price", { params: p }),
+  create:       (d)    => api.post("/bookings", d),
+  getOne:       (id)   => api.get(`/bookings/${id}`),
+  my:           (p)    => api.get("/bookings/my", { params: p }),
+  owner:        (p)    => api.get("/bookings/owner", { params: p }),
+  adminList:    (p)    => api.get("/admin/bookings", { params: p }),
+  updateStatus: (id,d) => api.patch(`/bookings/${id}/status`, d),
+  cancel:       (id,d) => api.post(`/bookings/${id}/cancel`, d),
+  history:      (id)   => api.get(`/bookings/${id}/history`),
+  uploadNationalID: (bookingId, form) => api.post(`/bookings/${bookingId}/national-id`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  }),
+  getNationalID: (id)  => api.get(`/bookings/${id}/national-id`),
 };
 
 // ─── Payments ─────────────────────────────────────────────────────────────────
