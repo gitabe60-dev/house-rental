@@ -6,6 +6,11 @@ import (
 	"fmt"
 )
 
+func nilIfEmpty(s string) interface{} {
+	if s == "" { return nil }
+	return s
+}
+
 type Service struct {
 	db *sql.DB
 }
@@ -25,6 +30,7 @@ func (s *Service) ListByProperty(propertyID string) ([]Room, error) {
 		       r.status::text, COALESCE(r.description,''),
 		       COALESCE(r.available_from::text,''),
 		       COALESCE(r.current_booking_id::text,''),
+		       COALESCE(r.image_url,''),
 		       r.created_at
 		FROM apartment_rooms r
 		JOIN properties p ON p.id = r.property_id
@@ -49,6 +55,7 @@ func (s *Service) ListByProperty(propertyID string) ([]Room, error) {
 			&r.HasPrivateBathroom, &r.HasBalcony,
 			&r.Status, &r.Description,
 			&r.AvailableFrom, &r.CurrentBookingID,
+			&r.ImageURL,
 			&r.CreatedAt,
 		); err != nil {
 			continue
@@ -79,6 +86,7 @@ func (s *Service) GetByID(id string) (*Room, error) {
 		       r.status::text, COALESCE(r.description,''),
 		       COALESCE(r.available_from::text,''),
 		       COALESCE(r.current_booking_id::text,''),
+		       COALESCE(r.image_url,''),
 		       r.created_at
 		FROM apartment_rooms r
 		JOIN properties p ON p.id = r.property_id
@@ -92,6 +100,7 @@ func (s *Service) GetByID(id string) (*Room, error) {
 		&r.HasPrivateBathroom, &r.HasBalcony,
 		&r.Status, &r.Description,
 		&r.AvailableFrom, &r.CurrentBookingID,
+		&r.ImageURL,
 		&r.CreatedAt,
 	)
 	if err == sql.ErrNoRows {
@@ -145,13 +154,14 @@ func (s *Service) Create(propertyID string, req CreateRoomRequest) (*Room, error
 			property_id, room_number, room_type,
 			floor_number, area_sqm, monthly_price, currency,
 			max_occupants, is_furnished, has_private_bathroom,
-			has_balcony, description, available_from, status
-		) VALUES ($1,$2,$3,$4,$5,$6,'ETB',$7,$8,$9,$10,$11,$12,'available')
+			has_balcony, description, available_from, status, image_url
+		) VALUES ($1,$2,$3,$4,$5,$6,'ETB',$7,$8,$9,$10,$11,$12,'available',$13)
 		RETURNING id`,
 		propertyID, req.RoomNumber, req.RoomType,
 		req.FloorNumber, req.AreaSqm, req.MonthlyPrice,
 		maxOcc, req.IsFurnished, req.HasPrivateBathroom,
 		req.HasBalcony, req.Description, availFrom,
+		nilIfEmpty(req.ImageURL),
 	).Scan(&id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create room: %w", err)
@@ -182,12 +192,14 @@ func (s *Service) Update(id string, req UpdateRoomRequest) (*Room, error) {
 			has_balcony         = COALESCE($9, has_balcony),
 			status              = COALESCE($10::room_status, status),
 			description         = COALESCE(NULLIF($11,''), description),
-			available_from      = COALESCE($12, available_from)
-		WHERE id = $13`,
+			available_from      = COALESCE($12, available_from),
+			image_url           = COALESCE(NULLIF($13,''), image_url)
+		WHERE id = $14`,
 		req.RoomNumber, req.RoomType,
 		req.FloorNumber, req.AreaSqm, req.MonthlyPrice,
 		req.MaxOccupants, req.IsFurnished, req.HasPrivateBathroom,
-		req.HasBalcony, status, req.Description, availFrom, id,
+		req.HasBalcony, status, req.Description, availFrom,
+		req.ImageURL, id,
 	)
 	if err != nil {
 		return nil, err
@@ -208,7 +220,15 @@ func (s *Service) Delete(id string) error {
 	return err
 }
 
-// Summary counts per apartment
+// ─── Update Room Image ────────────────────────────────────────────────────────
+
+func (s *Service) UpdateRoomImage(roomID, imageURL string) (*Room, error) {
+	_, err := s.db.Exec(`UPDATE apartment_rooms SET image_url=$1 WHERE id=$2`, imageURL, roomID)
+	if err != nil { return nil, err }
+	return s.GetByID(roomID)
+}
+
+// ─── Summary counts per apartment ────────────────────────────────────────────
 type RoomSummary struct {
 	Total       int     `json:"total"`
 	Available   int     `json:"available"`

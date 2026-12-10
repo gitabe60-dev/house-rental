@@ -28,6 +28,7 @@ export const propertiesAPI = {
   update:       (id, data)    => api.put(`/properties/${id}`, data),
   delete:       (id)          => api.delete(`/properties/${id}`),
   verify:       (id)          => api.patch(`/properties/${id}/verify`),
+  updateStatus: (id, d)       => api.patch(`/properties/${id}/status`, d),
   uploadImage:  (id, form)    => api.post(`/properties/${id}/images`, form, {
     headers: { "Content-Type": "multipart/form-data" },
   }),
@@ -124,6 +125,10 @@ export const roomsAPI = {
   create:         (propId, d)   => api.post(`/properties/${propId}/rooms`, d),
   update:         (roomId, d)   => api.put(`/rooms/${roomId}`, d),
   delete:         (roomId)      => api.delete(`/rooms/${roomId}`),
+  uploadImage:    (propId, form) => api.post(`/properties/${propId}/rooms/upload-image`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  }),
+  setImageUrl:    (roomId, d)   => api.post(`/rooms/${roomId}/image-url`, d),
 };
 
 // ─── Dashboard Stats ──────────────────────────────────────────────────────────

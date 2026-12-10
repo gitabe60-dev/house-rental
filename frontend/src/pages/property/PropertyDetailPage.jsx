@@ -126,7 +126,15 @@ export default function PropertyDetailPage() {
 
   // Book Now (house/office)
   const handleBookNow = () => {
-    if (!user) { navigate("/login", { state: { from: `/properties/${id}` } }); return; }
+    if (!user) {
+      // Save booking intent so user can continue after login/register
+      sessionStorage.setItem("pending_booking", JSON.stringify({
+        property, checkIn, checkOut, guests, calc,
+        returnTo: `/properties/${id}`,
+      }));
+      navigate("/login");
+      return;
+    }
     if (!checkIn || !checkOut) { toast.error("Select check-in and check-out dates"); return; }
     if (dateError) { toast.error(dateError); return; }
     navigate("/booking/new", { state: { property, checkIn, checkOut, guests, calc } });
@@ -134,7 +142,19 @@ export default function PropertyDetailPage() {
 
   // Book room (apartment)
   const handleBookRoom = () => {
-    if (!user) { navigate("/login", { state: { from: `/properties/${id}` } }); return; }
+    if (!user) {
+      // Save room booking intent so user can continue after login/register
+      sessionStorage.setItem("pending_booking", JSON.stringify({
+        property: { ...property, monthly_price: selectedRoom.monthly_price,
+          title: `${property.title} — Room ${selectedRoom.room_number}` },
+        checkIn: roomCheckIn, checkOut: roomCheckOut, guests: 1,
+        roomId: selectedRoom.id, room: selectedRoom,
+        calc: roomCalc,
+        returnTo: `/properties/${id}`,
+      }));
+      navigate("/login");
+      return;
+    }
     if (!selectedRoom) { toast.error("Select a room first"); return; }
     if (!roomCheckIn || !roomCheckOut) { toast.error("Select check-in and check-out dates"); return; }
     if (roomDateErr) { toast.error(roomDateErr); return; }
@@ -558,8 +578,11 @@ export default function PropertyDetailPage() {
                 </div>
 
                 {!property.is_available && (
-                  <div className="bg-red-50 text-red-700 text-sm font-medium px-4 py-3 rounded-xl mb-4 border border-red-200">
-                    ⚠️ This property is currently unavailable
+                  <div className="bg-red-50 border-2 border-red-200 text-red-700 px-4 py-3 rounded-xl mb-4">
+                    <p className="font-bold text-sm flex items-center gap-2"><span>⚠️</span> This property is currently unavailable</p>
+                    {property.maintenance_note && (
+                      <p className="text-xs text-red-600 mt-1">{property.maintenance_note}</p>
+                    )}
                   </div>
                 )}
 

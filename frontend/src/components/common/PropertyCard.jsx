@@ -55,12 +55,15 @@ export default function PropertyCard({ property, onFavoriteChange }) {
           <Heart size={14} className={favorited ? "text-red-500 fill-red-500" : "text-gray-500"} />
         </button>
 
-        {/* Not available overlay */}
+        {/* Not Available overlay */}
         {!property.is_available && (
-          <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-            <span className="bg-red-600 text-white text-sm font-bold px-4 py-1.5 rounded-full">
-              {t("notAvailable")}
-            </span>
+          <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center gap-1">
+            <span className="bg-red-600 text-white text-sm font-bold px-4 py-1.5 rounded-full">Not Available</span>
+            {property.maintenance_note && (
+              <span className="bg-black/70 text-white text-xs px-3 py-1 rounded-full max-w-[90%] text-center line-clamp-1">
+                {property.maintenance_note}
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -74,6 +77,17 @@ export default function PropertyCard({ property, onFavoriteChange }) {
         <div className="flex items-center gap-1 text-gray-500 text-xs mb-3">
           <MapPin size={12} className="flex-shrink-0 text-primary-500" />
           <span className="truncate">{property.city_name}</span>
+          {property.latitude && property.longitude && (
+            <a
+              href={`https://www.google.com/maps?q=${property.latitude},${property.longitude}`}
+              target="_blank" rel="noopener noreferrer"
+              className="ml-auto text-primary-600 hover:text-primary-700 font-semibold flex-shrink-0"
+              onClick={e => e.stopPropagation()}
+              title="View on Google Maps"
+            >
+              📍 Map
+            </a>
+          )}
         </div>
 
         {(property.bedrooms != null || property.bathrooms != null || property.area_sqm != null) && (

@@ -1,7 +1,6 @@
 package bookings
 
 import (
-	"database/sql"
 	"house-rental/middleware"
 	"house-rental/utils"
 
@@ -185,31 +184,27 @@ func (h *Handler) Cancel(c *gin.Context) {
 // POST /bookings/:id/national-id  — user uploads national ID
 func (h *Handler) UploadNationalID(c *gin.Context) {
 	file, header, err := c.Request.FormFile("national_id")
-	if err != nil { utils.BadRequest(c, "national_id file is required"); return }
+	if err != nil { utils.BadRequest(c, "national_id file is required (field name: national_id)"); return }
 	defer file.Close()
 	filePath, _, _, err := utils.SaveUploadedFile(file, header)
 	if err != nil { utils.BadRequest(c, err.Error()); return }
-	idType := c.PostForm("id_type") // "national_id", "passport", "driving_license"
+	idType := c.PostForm("id_type")
 	if idType == "" { idType = "national_id" }
-	_, err = h.svc.db.Exec(
-		`UPDATE bookings SET national_id_url=$1, national_id_type=$2 WHERE id=$3 AND user_id=$4`,
-		filePath, idType, c.Param("id"), utils.SafeStr(c, middleware.CtxUserID),
-	)
-	if err != nil { utils.InternalServerError(c, "Failed to save ID"); return }
-	utils.OK(c, "National ID uploaded", gin.H{"url": filePath, "type": idType})
+	userID := utils.SafeStr(c, middleware.CtxUserID)
+	if err := h.svc.SaveNationalID(c.Param("id"), userID, filePath, idType); err != nil {
+		utils.InternalServerError(c, "Failed to save ID document")
+		return
+	}
+	utils.OK(c, "Identity document uploaded successfully", gin.H{"url": filePath, "type": idType})
 }
 
 // GET /bookings/:id/national-id  — owner/admin view
 func (h *Handler) GetNationalID(c *gin.Context) {
-	var url, idType sql.NullString
-	err := h.svc.db.QueryRow(
-		`SELECT national_id_url, national_id_type FROM bookings WHERE id=$1`,
-		c.Param("id"),
-	).Scan(&url, &idType)
+	url, idType, err := h.svc.GetNationalIDInfo(c.Param("id"))
 	if err != nil { utils.NotFound(c, "Booking not found"); return }
 	utils.OK(c, "National ID info", gin.H{
-		"url":  url.String,
-		"type": idType.String,
+		"url":  url,
+		"type": idType,
 	})
 }
 
@@ -242,7 +237,7 @@ func RegisterRoutes(r *gin.RouterGroup, h *Handler) {
 		auth.PATCH("/:id/status",
 			middleware.RequireRoles("super_admin", "sub_admin", "owner"), h.UpdateStatus)
 		auth.GET("/:id/history", h.GetHistory)
-		auth.POST("/:id/national-id", middleware.RequireRoles("user"), h.UploadNationalID)
+		auth.POST("/:id/national-id", h.UploadNationalID)
 		auth.GET("/:id/national-id", h.GetNationalID)
 	}
 

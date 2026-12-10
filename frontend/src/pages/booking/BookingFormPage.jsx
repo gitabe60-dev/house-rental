@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useLocation, useNavigate, Link } from "react-router-dom";
+import { useLocation, useNavigate, Link, useSearchParams } from "react-router-dom";
 import {
   Calendar, MapPin, ArrowRight, AlertCircle,
   Upload, CheckCircle, X, Home, FileText, CreditCard
@@ -9,9 +9,9 @@ import { formatETB, buildImageUrl, getErrorMsg } from "../../utils/helpers";
 import toast from "react-hot-toast";
 
 const ID_TYPES = [
-  { value: "national_id",       label: "National ID Card",    icon: "🪪" },
-  { value: "passport",          label: "Passport",             icon: "📘" },
-  { value: "driving_license",   label: "Driving License",      icon: "🚗" },
+  { value: "national_id",     label: "National ID Card", icon: "🪪" },
+  { value: "passport",        label: "Passport",          icon: "📘" },
+  { value: "driving_license", label: "Driving License",   icon: "🚗" },
 ];
 
 const ROOM_LABELS = {
@@ -23,7 +23,24 @@ const ROOM_LABELS = {
 export default function BookingFormPage() {
   const { state }  = useLocation();
   const navigate   = useNavigate();
-  const { property, checkIn, checkOut, guests, calc: initialCalc, roomId, room } = state || {};
+  const [searchParams] = useSearchParams();
+
+  // Restore from sessionStorage if redirected back after login
+  const restored = (() => {
+    if (searchParams.get("restore") === "1") {
+      try {
+        const saved = sessionStorage.getItem("pending_booking");
+        if (saved) {
+          sessionStorage.removeItem("pending_booking");
+          return JSON.parse(saved);
+        }
+      } catch {}
+    }
+    return null;
+  })();
+
+  const src = restored || state || {};
+  const { property, checkIn, checkOut, guests, calc: initialCalc, roomId, room } = src;
 
   const [special,    setSpecial]    = useState("");
   const [loading,    setLoading]    = useState(false);

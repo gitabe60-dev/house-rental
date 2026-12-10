@@ -20,6 +20,7 @@ type Room struct {
 	Description        string    `json:"description,omitempty"`
 	AvailableFrom      string    `json:"available_from,omitempty"`
 	CurrentBookingID   string    `json:"current_booking_id,omitempty"`
+	ImageURL           string    `json:"image_url,omitempty"`
 	CreatedAt          time.Time `json:"created_at"`
 }
 
@@ -35,6 +36,7 @@ type CreateRoomRequest struct {
 	HasBalcony         bool     `json:"has_balcony"`
 	Description        string   `json:"description"`
 	AvailableFrom      string   `json:"available_from"`
+	ImageURL           string   `json:"image_url"`
 }
 
 type UpdateRoomRequest struct {
@@ -50,4 +52,5 @@ type UpdateRoomRequest struct {
 	Status             string   `json:"status"`
 	Description        string   `json:"description"`
 	AvailableFrom      string   `json:"available_from"`
+	ImageURL           string   `json:"image_url"`
 }

@@ -87,6 +87,34 @@ func (h *Handler) Delete(c *gin.Context) {
 	utils.OK(c, "Room deleted", nil)
 }
 
+// POST /properties/:id/rooms/upload-image  — upload image for a room
+func (h *Handler) UploadRoomImage(c *gin.Context) {
+	roomId := c.Query("room_id")
+	if roomId == "" { utils.BadRequest(c, "room_id query param required"); return }
+
+	file, header, err := c.Request.FormFile("image")
+	if err != nil { utils.BadRequest(c, "image file is required"); return }
+	defer file.Close()
+
+	filePath, _, _, err := utils.SaveUploadedFile(file, header)
+	if err != nil { utils.BadRequest(c, err.Error()); return }
+
+	_, err = h.svc.UpdateRoomImage(roomId, filePath)
+	if err != nil { utils.InternalServerError(c, "Failed to save image"); return }
+	utils.OK(c, "Room image uploaded", gin.H{"url": filePath})
+}
+
+// POST /rooms/:roomId/image-url  — add image by URL
+func (h *Handler) SetRoomImageURL(c *gin.Context) {
+	var body struct {
+		ImageURL string `json:"image_url" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil { utils.BadRequest(c, err.Error()); return }
+	_, err := h.svc.UpdateRoomImage(c.Param("roomId"), body.ImageURL)
+	if err != nil { utils.InternalServerError(c, "Failed to save image URL"); return }
+	utils.OK(c, "Room image URL saved", gin.H{"url": body.ImageURL})
+}
+
 func RegisterRoutes(r *gin.RouterGroup, h *Handler) {
 	// Public
 	r.GET("/properties/:id/rooms", h.ListByProperty)
@@ -100,5 +128,7 @@ func RegisterRoutes(r *gin.RouterGroup, h *Handler) {
 		admin.POST("/properties/:id/rooms", h.Create)
 		admin.PUT("/rooms/:roomId", h.Update)
 		admin.DELETE("/rooms/:roomId", h.Delete)
+		admin.POST("/properties/:id/rooms/upload-image", h.UploadRoomImage)
+		admin.POST("/rooms/:roomId/image-url", h.SetRoomImageURL)
 	}
 }

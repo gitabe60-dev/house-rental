@@ -73,6 +73,14 @@ export default function RegisterPage() {
       localStorage.setItem("access_token",  access_token);
       localStorage.setItem("refresh_token", refresh_token);
       localStorage.setItem("user",          JSON.stringify(user));
+
+      // Check if user was in a booking flow before registering
+      const pendingBooking = sessionStorage.getItem("pending_booking");
+      if (pendingBooking) {
+        sessionStorage.removeItem("pending_booking");
+        window.location.href = "/booking/new?restore=1";
+        return;
+      }
       window.location.href = "/dashboard";
     } catch { setServerError("Cannot connect to server."); }
     finally  { setLoading(false); }

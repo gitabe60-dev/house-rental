@@ -22,6 +22,7 @@ const EMPTY = {
   monthly_price: "", bedrooms: "", bathrooms: "", area_sqm: "", floor_number: "", total_floors: "",
   is_furnished: false, has_parking: false, has_water: true, has_electricity: true,
   has_internet: false, is_available: true, owner_id: "", available_from: "",
+  latitude: "", longitude: "",
 };
 
 export default function SubPropertiesPage() {
@@ -75,6 +76,7 @@ export default function SubPropertiesPage() {
       has_water: p.has_water, has_electricity: p.has_electricity,
       has_internet: p.has_internet, is_available: p.is_available,
       owner_id: p.owner_id || "", available_from: p.available_from || "",
+      latitude: p.latitude ?? "", longitude: p.longitude ?? "",
     });
     setShowForm(true);
   };
@@ -102,6 +104,8 @@ export default function SubPropertiesPage() {
         floor_number:  form.floor_number  !== "" ? parseInt(form.floor_number) : undefined,
         total_floors:  form.total_floors  !== "" ? parseInt(form.total_floors) : undefined,
         city_id: user?.city_id,
+        latitude:  form.latitude  !== "" ? parseFloat(form.latitude)  : undefined,
+        longitude: form.longitude !== "" ? parseFloat(form.longitude) : undefined,
       };
       if (editing) {
         await propertiesAPI.update(editing.id, payload);
@@ -331,6 +335,20 @@ export default function SubPropertiesPage() {
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Woreda</label>
                     <input className="input-field" placeholder="e.g. 03" value={form.woreda} onChange={set("woreda")} />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Latitude <span className="text-gray-400 font-normal text-xs">(optional — e.g. 9.0054)</span>
+                    </label>
+                    <input type="number" step="any" className="input-field" placeholder="9.0054"
+                      value={form.latitude} onChange={set("latitude")} />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Longitude <span className="text-gray-400 font-normal text-xs">(optional — e.g. 38.7636)</span>
+                    </label>
+                    <input type="number" step="any" className="input-field" placeholder="38.7636"
+                      value={form.longitude} onChange={set("longitude")} />
                   </div>
                 </div>
               </section>

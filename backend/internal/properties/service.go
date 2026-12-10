@@ -432,6 +432,26 @@ func (s *Service) Verify(id, verifierID string) error {
 	return err
 }
 
+// ─── Update Status (owner/admin) ──────────────────────────────────────────────
+
+func (s *Service) UpdateStatus(id, actorID, actorRole string, isAvailable *bool, maintenanceNote string) error {
+	if actorRole == "owner" {
+		var ownerID string
+		_ = s.db.QueryRow(`SELECT COALESCE(owner_id::text,'') FROM properties WHERE id=$1`, id).Scan(&ownerID)
+		if ownerID != actorID {
+			return fmt.Errorf("you do not own this property")
+		}
+	}
+	_, err := s.db.Exec(`
+		UPDATE properties SET
+			is_available     = COALESCE($1, is_available),
+			maintenance_note = CASE WHEN $2 = '' THEN maintenance_note ELSE $2 END
+		WHERE id = $3`,
+		isAvailable, maintenanceNote, id,
+	)
+	return err
+}
+
 // ─── Soft Delete ──────────────────────────────────────────────────────────────
 
 func (s *Service) Delete(id, actorID, actorRole string) error {

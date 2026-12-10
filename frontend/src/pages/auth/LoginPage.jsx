@@ -41,6 +41,22 @@ export default function LoginPage() {
       localStorage.setItem("access_token",  access_token);
       localStorage.setItem("refresh_token", refresh_token);
       localStorage.setItem("user",          JSON.stringify(user));
+
+      // Check if user was redirected from a booking flow
+      const pendingBooking = sessionStorage.getItem("pending_booking");
+      if (pendingBooking && user.role === "user") {
+        // Registered user going back to booking
+        sessionStorage.removeItem("pending_booking");
+        window.location.href = "/booking/new?restore=1";
+        return;
+      }
+      const pendingPayment = sessionStorage.getItem("pending_payment");
+      if (pendingPayment && user.role === "user") {
+        sessionStorage.removeItem("pending_payment");
+        window.location.href = "/payment/new?restore=1";
+        return;
+      }
+
       const dest = { super_admin: "/admin/super", sub_admin: "/admin/sub", owner: "/admin/owner" }[user.role] || "/dashboard";
       window.location.href = dest;
     } catch {

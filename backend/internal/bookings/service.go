@@ -450,7 +450,26 @@ func (s *Service) Cancel(id, userID, reason string) (*Booking, error) {
 	return s.UpdateStatus(id, userID, "user", "cancelled", reason)
 }
 
-// ─── History ─────────────────────────────────────────────────────────────────
+// ─── National ID helpers used by handler ─────────────────────────────────────
+
+func (s *Service) SaveNationalID(bookingID, userID, filePath, idType string) error {
+	_, err := s.db.Exec(
+		`UPDATE bookings SET national_id_url=$1, national_id_type=$2 WHERE id=$3`,
+		filePath, idType, bookingID,
+	)
+	return err
+}
+
+func (s *Service) GetNationalIDInfo(bookingID string) (string, string, error) {
+	var url, idType sql.NullString
+	err := s.db.QueryRow(
+		`SELECT national_id_url, national_id_type FROM bookings WHERE id=$1`, bookingID,
+	).Scan(&url, &idType)
+	if err != nil {
+		return "", "", err
+	}
+	return url.String, idType.String, nil
+}
 
 type StatusHistoryEntry struct {
 	ID         string     `json:"id"`

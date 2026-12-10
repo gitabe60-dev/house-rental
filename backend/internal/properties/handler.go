@@ -215,6 +215,22 @@ func (h *Handler) ListAmenities(c *gin.Context) {
 	utils.OK(c, "Amenities fetched", amenities)
 }
 
+// PATCH /properties/:id/status  — owner can set maintenance/unavailable
+func (h *Handler) UpdateStatus(c *gin.Context) {
+	var body struct {
+		IsAvailable     *bool  `json:"is_available"`
+		MaintenanceNote string `json:"maintenance_note"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil { utils.BadRequest(c, err.Error()); return }
+	actorID   := utils.SafeStr(c, middleware.CtxUserID)
+	actorRole := utils.SafeStr(c, middleware.CtxRole)
+
+	if err := h.svc.UpdateStatus(c.Param("id"), actorID, actorRole, body.IsAvailable, body.MaintenanceNote); err != nil {
+		utils.BadRequest(c, err.Error()); return
+	}
+	utils.OK(c, "Property status updated", nil)
+}
+
 func RegisterRoutes(r *gin.RouterGroup, h *Handler) {
 	// Public
 	r.GET("/properties", middleware.OptionalAuth(), h.List)
@@ -234,6 +250,8 @@ func RegisterRoutes(r *gin.RouterGroup, h *Handler) {
 			middleware.RequireRoles("super_admin", "sub_admin", "owner"), h.Delete)
 		protected.PATCH("/:id/verify",
 			middleware.RequireRoles("super_admin", "sub_admin"), h.Verify)
+		protected.PATCH("/:id/status",
+			middleware.RequireRoles("super_admin", "sub_admin", "owner"), h.UpdateStatus)
 
 		// Images
 		protected.POST("/:id/images",
