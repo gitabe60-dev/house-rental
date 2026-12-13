@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Plus, Edit2, X, Shield, Mail, Phone, MapPin, Eye, EyeOff, RefreshCw, AlertCircle } from "lucide-react";
+import { Plus, Edit2, X, Shield, Mail, Phone, MapPin, Eye, EyeOff, RefreshCw, AlertCircle, Trash2 } from "lucide-react";
 import { usersAPI, citiesAPI } from "../../../api";
 import { getErrorMsg, formatDate } from "../../../utils/helpers";
 import toast from "react-hot-toast";
@@ -85,6 +85,15 @@ export default function SubAdminsPage() {
     try {
       await usersAPI.setStatus(a.id, { is_active: !a.is_active });
       toast.success(`Sub-admin ${a.is_active ? "deactivated" : "activated"}`);
+      load();
+    } catch (err) { toast.error(getErrorMsg(err)); }
+  };
+
+  const handleDelete = async (a) => {
+    if (!confirm(`Permanently delete sub-admin "${a.full_name}"?\n\nThis cannot be undone. Their assigned city properties will be unaffected.`)) return;
+    try {
+      await usersAPI.delete(a.id);
+      toast.success(`Sub-admin ${a.full_name} deleted`);
       load();
     } catch (err) { toast.error(getErrorMsg(err)); }
   };
@@ -206,6 +215,10 @@ export default function SubAdminsPage() {
                           <button onClick={() => handleToggle(a)}
                             className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${a.is_active ? "bg-red-50 text-red-600 hover:bg-red-100" : "bg-green-50 text-green-600 hover:bg-green-100"}`}>
                             {a.is_active ? "Deactivate" : "Activate"}
+                          </button>
+                          <button onClick={() => handleDelete(a)} title="Delete"
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-700 hover:bg-red-50 transition-colors">
+                            <Trash2 size={14} />
                           </button>
                         </div>
                       </td>

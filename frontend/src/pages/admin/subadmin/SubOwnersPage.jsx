@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Plus, Edit2, X, Users, Mail, Phone, Eye, EyeOff, RefreshCw, Home } from "lucide-react";
+import { Plus, X, Users, Mail, Phone, Eye, EyeOff, RefreshCw, Trash2, Edit2 } from "lucide-react";
 import { usersAPI } from "../../../api";
 import { getErrorMsg, formatDate } from "../../../utils/helpers";
 import LoadingSpinner from "../../../components/common/LoadingSpinner";
@@ -57,6 +57,12 @@ export default function SubOwnersPage() {
       setShowForm(false); setForm(EMPTY); setTouched({}); load();
     } catch (err) { toast.error(getErrorMsg(err)); }
     finally { setSaving(false); }
+  };
+
+  const handleDelete = async (o) => {
+    if (!confirm(`Delete owner "${o.full_name}"?\n\nThis cannot be undone.`)) return;
+    try { await usersAPI.delete(o.id); toast.success("Owner deleted"); load(); }
+    catch (err) { toast.error(getErrorMsg(err)); }
   };
 
   const handleToggle = async (o) => {
@@ -160,6 +166,10 @@ export default function SubOwnersPage() {
                           <button onClick={() => handleToggle(o)}
                             className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${o.is_active ? "bg-red-50 text-red-600 hover:bg-red-100" : "bg-green-50 text-green-600 hover:bg-green-100"}`}>
                             {o.is_active ? "Deactivate" : "Activate"}
+                          </button>
+                          <button onClick={() => handleDelete(o)} title="Delete"
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-red-700 hover:bg-red-50 transition-colors">
+                            <Trash2 size={14} />
                           </button>
                         </div>
                       </td>
