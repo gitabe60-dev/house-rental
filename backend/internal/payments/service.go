@@ -323,11 +323,16 @@ func (s *Service) Verify(paymentID, verifierID string, req VerifyPaymentRequest)
 		paymentID, verifierID, req.Action, req.Remarks,
 	)
 
-	// If approved → confirm booking and notify user with full details
+	// If approved → confirm booking, mark property reserved, notify user
 	if req.Action == "approved" {
 		_, _ = s.db.Exec(`
 			UPDATE bookings SET status='confirmed', confirmed_at=NOW()
 			WHERE id=$1`, bookingID)
+
+		// Mark property as unavailable (reserved) so it cannot be double-booked
+		_, _ = s.db.Exec(`
+			UPDATE properties SET is_available=FALSE
+			WHERE id = (SELECT property_id FROM bookings WHERE id=$1)`, bookingID)
 
 		var bookerID, bookerEmail, propTitle, bookCode string
 		_ = s.db.QueryRow(`
@@ -410,6 +415,23 @@ func (s *Service) Verify(paymentID, verifierID string, req VerifyPaymentRequest)
 	}
 
 	return s.GetByID(paymentID, verifierID, "owner")
+}
+
+// ─── Owner Verify (checks ownership first) ───────────────────────────────────
+
+func (s *Service) OwnerVerify(paymentID, ownerID string, req VerifyPaymentRequest) (*Payment, error) {
+	// Confirm the payment belongs to a property owned by this owner
+	var count int
+	err := s.db.QueryRow(`
+		SELECT COUNT(*) FROM payments pay
+		JOIN bookings b ON b.id = pay.booking_id
+		JOIN properties p ON p.id = b.property_id
+		WHERE pay.id=$1 AND p.owner_id=$2`, paymentID, ownerID,
+	).Scan(&count)
+	if err != nil || count == 0 {
+		return nil, errors.New("access denied")
+	}
+	return s.Verify(paymentID, ownerID, req)
 }
 
 // ─── Verifications Log ────────────────────────────────────────────────────────

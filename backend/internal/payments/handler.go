@@ -182,6 +182,26 @@ func (h *Handler) Verify(c *gin.Context) {
 	utils.OK(c, "Payment "+req.Action, pay)
 }
 
+// PATCH /payments/:id/owner-verify  — owner only
+func (h *Handler) OwnerVerify(c *gin.Context) {
+	var req VerifyPaymentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		utils.BadRequest(c, err.Error())
+		return
+	}
+	ownerID := utils.SafeStr(c, middleware.CtxUserID)
+	pay, err := h.svc.OwnerVerify(c.Param("id"), ownerID, req)
+	if err != nil {
+		if err.Error() == "access denied" {
+			utils.Forbidden(c, "This payment does not belong to your property")
+			return
+		}
+		utils.BadRequest(c, err.Error())
+		return
+	}
+	utils.OK(c, "Payment "+req.Action, pay)
+}
+
 // GET /payments/:id/verifications  — admin
 func (h *Handler) GetVerifications(c *gin.Context) {
 	list, err := h.svc.GetVerifications(c.Param("id"))
@@ -207,6 +227,8 @@ func RegisterRoutes(r *gin.RouterGroup, h *Handler) {
 		auth.GET("/:id", h.GetByID)
 		auth.PATCH("/:id/verify",
 			middleware.RequireRoles("super_admin", "sub_admin"), h.Verify)
+		auth.PATCH("/:id/owner-verify",
+			middleware.RequireRoles("owner"), h.OwnerVerify)
 		auth.GET("/:id/verifications",
 			middleware.RequireRoles("super_admin", "sub_admin"), h.GetVerifications)
 	}

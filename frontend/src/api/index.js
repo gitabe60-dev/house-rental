@@ -66,6 +66,7 @@ export const paymentsAPI = {
   adminList:  (p)     => api.get("/admin/payments", { params: p }),
   getOne:     (id)    => api.get(`/payments/${id}`),
   verify:     (id, d) => api.patch(`/payments/${id}/verify`, d),
+  ownerVerify:(id, d) => api.patch(`/payments/${id}/owner-verify`, d),
 };
 
 // ─── Pricing ──────────────────────────────────────────────────────────────────
