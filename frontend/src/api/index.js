@@ -120,16 +120,17 @@ export const reviewsAPI = {
 
 // ─── Rooms (Apartment) ───────────────────────────────────────────────────────
 export const roomsAPI = {
-  listByProperty: (propId)      => api.get(`/properties/${propId}/rooms`),
-  summary:        (propId)      => api.get(`/properties/${propId}/rooms/summary`),
-  getOne:         (roomId)      => api.get(`/rooms/${roomId}`),
-  create:         (propId, d)   => api.post(`/properties/${propId}/rooms`, d),
-  update:         (roomId, d)   => api.put(`/rooms/${roomId}`, d),
-  delete:         (roomId)      => api.delete(`/rooms/${roomId}`),
+  listByProperty: (propId)       => api.get(`/properties/${propId}/rooms`),
+  summary:        (propId)       => api.get(`/properties/${propId}/rooms/summary`),
+  getOne:         (roomId)       => api.get(`/rooms/${roomId}`),
+  create:         (propId, d)    => api.post(`/properties/${propId}/rooms`, d),
+  update:         (roomId, d)    => api.put(`/rooms/${roomId}`, d),
+  updateStatus:   (roomId, status) => api.patch(`/rooms/${roomId}/status`, { status }),
+  delete:         (roomId)       => api.delete(`/rooms/${roomId}`),
   uploadImage:    (propId, form) => api.post(`/properties/${propId}/rooms/upload-image`, form, {
     headers: { "Content-Type": "multipart/form-data" },
   }),
-  setImageUrl:    (roomId, d)   => api.post(`/rooms/${roomId}/image-url`, d),
+  setImageUrl:    (roomId, d)    => api.post(`/rooms/${roomId}/image-url`, d),
 };
 
 // ─── Dashboard Stats ──────────────────────────────────────────────────────────

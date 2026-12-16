@@ -87,6 +87,35 @@ func (h *Handler) Delete(c *gin.Context) {
 	utils.OK(c, "Room deleted", nil)
 }
 
+// PATCH /rooms/:roomId/status  — owner can change room status (their own apartment rooms)
+func (h *Handler) UpdateStatus(c *gin.Context) {
+	var body struct {
+		Status string `json:"status" binding:"required,oneof=available maintenance unavailable"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		utils.BadRequest(c, err.Error())
+		return
+	}
+	ownerID := utils.SafeStr(c, middleware.CtxUserID)
+	role    := utils.SafeStr(c, middleware.CtxRole)
+	roomID  := c.Param("roomId")
+
+	// If owner role, verify they own the property this room belongs to
+	if role == "owner" {
+		if err := h.svc.CheckOwnership(roomID, ownerID); err != nil {
+			utils.Forbidden(c, "You do not own this room's property")
+			return
+		}
+	}
+
+	room, err := h.svc.Update(roomID, UpdateRoomRequest{Status: body.Status})
+	if err != nil {
+		utils.BadRequest(c, err.Error())
+		return
+	}
+	utils.OK(c, "Room status updated to "+body.Status, room)
+}
+
 // POST /properties/:id/rooms/upload-image  — upload image for a room
 func (h *Handler) UploadRoomImage(c *gin.Context) {
 	roomId := c.Query("room_id")
@@ -130,5 +159,12 @@ func RegisterRoutes(r *gin.RouterGroup, h *Handler) {
 		admin.DELETE("/rooms/:roomId", h.Delete)
 		admin.POST("/properties/:id/rooms/upload-image", h.UploadRoomImage)
 		admin.POST("/rooms/:roomId/image-url", h.SetRoomImageURL)
+	}
+
+	// Owner: can update room status for their own apartment rooms
+	ownerGroup := r.Group("")
+	ownerGroup.Use(middleware.Authenticate(), middleware.RequireRoles("owner", "super_admin", "sub_admin"))
+	{
+		ownerGroup.PATCH("/rooms/:roomId/status", h.UpdateStatus)
 	}
 }

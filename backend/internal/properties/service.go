@@ -263,8 +263,10 @@ func (s *Service) List(f ListFilter) ([]Property, int, error) {
 		       p.bedrooms, p.bathrooms, p.area_sqm,
 		       p.is_furnished, p.is_available, p.is_verified,
 		       p.address, p.view_count,
+		       COALESCE(p.owner_id::text,'') AS owner_id,
 		       u.full_name AS owner_name,
 		       COALESCE(pi.image_url,'') AS primary_image,
+		       COALESCE(p.latitude,0), COALESCE(p.longitude,0),
 		       COALESCE(AVG(r.rating),0), COUNT(DISTINCT r.id)
 		FROM properties p
 		JOIN cities c ON c.id=p.city_id
@@ -283,9 +285,10 @@ func (s *Service) List(f ListFilter) ([]Property, int, error) {
 	var props []Property
 	for rows.Next() {
 		prop := Property{}
-		var ownerName, primaryImage sql.NullString
+		var ownerID, ownerName, primaryImage sql.NullString
 		var bedrooms, bathrooms sql.NullInt32
 		var areaSqm sql.NullFloat64
+		var lat, lon float64
 		if err := rows.Scan(
 			&prop.ID, &prop.Title, &prop.PropertyType,
 			&prop.CityID, &prop.CityName,
@@ -293,13 +296,17 @@ func (s *Service) List(f ListFilter) ([]Property, int, error) {
 			&bedrooms, &bathrooms, &areaSqm,
 			&prop.IsFurnished, &prop.IsAvailable, &prop.IsVerified,
 			&prop.Address, &prop.ViewCount,
-			&ownerName, &primaryImage,
+			&ownerID, &ownerName, &primaryImage,
+			&lat, &lon,
 			&prop.AvgRating, &prop.ReviewCount,
 		); err != nil {
 			continue
 		}
+		prop.OwnerID   = ownerID.String
 		prop.OwnerName = ownerName.String
 		prop.PrimaryImage = primaryImage.String
+		if lat != 0 { prop.Latitude = &lat }
+		if lon != 0 { prop.Longitude = &lon }
 		if bedrooms.Valid {
 			v := int(bedrooms.Int32)
 			prop.Bedrooms = &v

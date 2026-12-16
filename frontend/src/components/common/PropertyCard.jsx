@@ -55,6 +55,26 @@ export default function PropertyCard({ property, onFavoriteChange }) {
           <Heart size={14} className={favorited ? "text-red-500 fill-red-500" : "text-gray-500"} />
         </button>
 
+        {/* Location chip — bottom of image, opens Google Maps */}
+        {property.latitude && property.longitude ? (
+          <a
+            href={`https://www.google.com/maps?q=${property.latitude},${property.longitude}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={e => e.stopPropagation()}
+            className="absolute bottom-2 left-2 flex items-center gap-1.5 bg-black/65 hover:bg-black/80 backdrop-blur-sm text-white text-xs font-semibold px-2.5 py-1.5 rounded-full transition-colors shadow-md"
+            title="View exact location on Google Maps"
+          >
+            <MapPin size={11} className="text-red-400 flex-shrink-0" />
+            View on Map
+          </a>
+        ) : (
+          <div className="absolute bottom-2 left-2 flex items-center gap-1.5 bg-black/40 backdrop-blur-sm text-white/80 text-xs px-2.5 py-1.5 rounded-full">
+            <MapPin size={11} className="flex-shrink-0" />
+            {property.city_name}
+          </div>
+        )}
+
         {/* Not Available overlay */}
         {!property.is_available && (
           <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center gap-1">
@@ -77,16 +97,8 @@ export default function PropertyCard({ property, onFavoriteChange }) {
         <div className="flex items-center gap-1 text-gray-500 text-xs mb-3">
           <MapPin size={12} className="flex-shrink-0 text-primary-500" />
           <span className="truncate">{property.city_name}</span>
-          {property.latitude && property.longitude && (
-            <a
-              href={`https://www.google.com/maps?q=${property.latitude},${property.longitude}`}
-              target="_blank" rel="noopener noreferrer"
-              className="ml-auto text-primary-600 hover:text-primary-700 font-semibold flex-shrink-0"
-              onClick={e => e.stopPropagation()}
-              title="View on Google Maps"
-            >
-              📍 Map
-            </a>
+          {property.address && (
+            <span className="truncate text-gray-400">· {property.address}</span>
           )}
         </div>
 

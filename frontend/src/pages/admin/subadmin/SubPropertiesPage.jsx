@@ -2,7 +2,8 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   Plus, Edit2, Trash2, X, Image as ImgIcon, CheckCircle,
-  BedDouble, MapPin, Search, Filter, Eye, Wrench, RefreshCw
+  BedDouble, MapPin, Search, Filter, Eye, Wrench, RefreshCw,
+  Navigation, Loader
 } from "lucide-react";
 import { propertiesAPI, usersAPI } from "../../../api";
 import { formatETB, getErrorMsg, buildImageUrl } from "../../../utils/helpers";
@@ -56,6 +57,7 @@ export default function SubPropertiesPage() {
   const [statusNote,  setStatusNote]   = useState("");
   const [viewProp,    setViewProp]     = useState(null);
   const [errors,      setErrors]       = useState({});
+  const [geocoding,   setGeocoding]    = useState(false);
 
   // Load data
   const load = () => {
@@ -85,6 +87,36 @@ export default function SubPropertiesPage() {
                                     errs.monthly_price = "Monthly price must be greater than 0";
     setErrors(errs);
     return Object.keys(errs).length === 0;
+  };
+
+  // ── Geocode address → lat/lng via OpenStreetMap Nominatim ──────────────────
+  const geocodeAddress = async () => {
+    // Build a search query from address fields
+    const parts = [form.address, form.sub_city, form.woreda, "Ethiopia"].filter(Boolean);
+    const query = parts.join(", ");
+    if (!form.address.trim()) {
+      toast.error("Enter an address first to get coordinates");
+      return;
+    }
+    setGeocoding(true);
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
+      const res  = await fetch(url, {
+        headers: { "Accept-Language": "en", "User-Agent": "HouseRentalET/1.0" },
+      });
+      const data = await res.json();
+      if (!data || data.length === 0) {
+        toast.error("Location not found. Try a more specific address.");
+        return;
+      }
+      const { lat, lon, display_name } = data[0];
+      setForm(f => ({ ...f, latitude: parseFloat(lat).toFixed(6), longitude: parseFloat(lon).toFixed(6) }));
+      toast.success(`📍 Location found: ${display_name.slice(0, 60)}...`);
+    } catch {
+      toast.error("Could not reach location service. Check your internet connection.");
+    } finally {
+      setGeocoding(false);
+    }
   };
 
   // ── Open Add ────────────────────────────────────────────────────────────────
@@ -474,20 +506,61 @@ export default function SubPropertiesPage() {
                       <label className="block text-sm font-semibold text-gray-700 mb-1">Woreda</label>
                       <input className="input-field" placeholder="e.g. 03" value={form.woreda} onChange={set("woreda")} />
                     </div>
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        Latitude <span className="text-gray-400 font-normal text-xs">(GPS)</span>
-                      </label>
-                      <input type="number" step="any" className="input-field" placeholder="e.g. 9.0054"
-                        value={form.latitude} onChange={set("latitude")} />
+                  </div>
+
+                  {/* GPS Coordinates with auto-fetch */}
+                  <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-bold text-blue-900 flex items-center gap-1.5">
+                          <MapPin size={14} className="text-blue-600" /> GPS Coordinates
+                        </p>
+                        <p className="text-xs text-blue-600 mt-0.5">
+                          Auto-fill from address or enter manually
+                        </p>
+                      </div>
+                      <button type="button" onClick={geocodeAddress} disabled={geocoding}
+                        className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 text-white rounded-xl text-xs font-bold hover:bg-blue-700 disabled:opacity-60 transition-colors shadow-sm">
+                        {geocoding
+                          ? <><Loader size={13} className="animate-spin" /> Finding...</>
+                          : <><Navigation size={13} /> Get Location</>}
+                      </button>
                     </div>
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-1">
-                        Longitude <span className="text-gray-400 font-normal text-xs">(GPS)</span>
-                      </label>
-                      <input type="number" step="any" className="input-field" placeholder="e.g. 38.7636"
-                        value={form.longitude} onChange={set("longitude")} />
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-blue-800 mb-1">
+                          Latitude <span className="text-blue-500 font-normal">(e.g. 9.0054)</span>
+                        </label>
+                        <input type="number" step="any" className="input-field text-sm"
+                          placeholder="9.005401"
+                          value={form.latitude} onChange={set("latitude")} />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-blue-800 mb-1">
+                          Longitude <span className="text-blue-500 font-normal">(e.g. 38.7636)</span>
+                        </label>
+                        <input type="number" step="any" className="input-field text-sm"
+                          placeholder="38.763611"
+                          value={form.longitude} onChange={set("longitude")} />
+                      </div>
                     </div>
+
+                    {/* Live map preview link */}
+                    {form.latitude && form.longitude &&
+                     !isNaN(parseFloat(form.latitude)) && !isNaN(parseFloat(form.longitude)) && (
+                      <a href={`https://www.google.com/maps?q=${form.latitude},${form.longitude}`}
+                        target="_blank" rel="noopener noreferrer"
+                        className="flex items-center gap-2 text-xs text-blue-700 font-semibold hover:underline bg-white border border-blue-200 rounded-xl px-3 py-2 w-fit">
+                        <MapPin size={12} className="text-red-500" />
+                        📍 Preview on Google Maps ({parseFloat(form.latitude).toFixed(4)}, {parseFloat(form.longitude).toFixed(4)})
+                        <span className="text-blue-400">↗</span>
+                      </a>
+                    )}
+
+                    <p className="text-xs text-blue-500 flex items-center gap-1">
+                      💡 Tip: Fill in Address &amp; Sub-City first, then click <strong>Get Location</strong> to auto-fill coordinates from the internet.
+                    </p>
                   </div>
                 </div>
               </div>

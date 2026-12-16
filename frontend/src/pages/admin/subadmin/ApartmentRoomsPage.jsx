@@ -123,8 +123,11 @@ export default function ApartmentRoomsPage() {
   };
 
   const changeStatus = async (room, status) => {
-    try { await roomsAPI.update(room.id, { status }); toast.success(`Room ${room.room_number} → ${status}`); load(); }
-    catch (err) { toast.error(getErrorMsg(err)); }
+    try {
+      await roomsAPI.updateStatus(room.id, status);
+      toast.success(`Room ${room.room_number} → ${status}`);
+      load();
+    } catch (err) { toast.error(getErrorMsg(err)); }
   };
 
   // ── Image upload for a specific room ──────────────────────────────────────

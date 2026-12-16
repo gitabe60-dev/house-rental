@@ -220,6 +220,21 @@ func (s *Service) Delete(id string) error {
 	return err
 }
 
+// ─── CheckOwnership — verify owner owns the property this room belongs to ─────
+
+func (s *Service) CheckOwnership(roomID, ownerID string) error {
+	var count int
+	err := s.db.QueryRow(`
+		SELECT COUNT(*) FROM apartment_rooms r
+		JOIN properties p ON p.id = r.property_id
+		WHERE r.id = $1 AND p.owner_id = $2`, roomID, ownerID,
+	).Scan(&count)
+	if err != nil || count == 0 {
+		return errors.New("access denied")
+	}
+	return nil
+}
+
 // ─── Update Room Image ────────────────────────────────────────────────────────
 
 func (s *Service) UpdateRoomImage(roomID, imageURL string) (*Room, error) {
