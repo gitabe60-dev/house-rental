@@ -40,6 +40,8 @@ import SubAdminsPage      from "./pages/admin/superadmin/SubAdminsPage";
 import SubDashboardPage   from "./pages/admin/subadmin/SubDashboardPage";
 import SubPropertiesPage  from "./pages/admin/subadmin/SubPropertiesPage";
 import SubOwnersPage      from "./pages/admin/subadmin/SubOwnersPage";
+import SubBookingsPage    from "./pages/admin/subadmin/SubBookingsPage";
+import SubPaymentsPage    from "./pages/admin/subadmin/SubPaymentsPage";
 import ApartmentRoomsPage from "./pages/admin/subadmin/ApartmentRoomsPage";
 
 // Owner
@@ -136,6 +138,8 @@ export default function App() {
               <Route path="/admin/sub"                   element={<SubDashboardPage />} />
               <Route path="/admin/sub/properties"        element={<SubPropertiesPage />} />
               <Route path="/admin/sub/owners"            element={<SubOwnersPage />} />
+              <Route path="/admin/sub/bookings"          element={<SubBookingsPage />} />
+              <Route path="/admin/sub/payments"          element={<SubPaymentsPage />} />
               <Route path="/admin/sub/rooms/:propertyId" element={<ApartmentRoomsPage />} />
               <Route path="/admin/sub/settings"          element={<SettingsPage />} />
             </Route>

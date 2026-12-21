@@ -18,6 +18,8 @@ const subAdminLinks = [
   { to: "/admin/sub",              icon: LayoutDashboard, label: "Dashboard" },
   { to: "/admin/sub/properties",   icon: Building2,       label: "Properties" },
   { to: "/admin/sub/owners",       icon: Users,           label: "Owners" },
+  { to: "/admin/sub/bookings",     icon: CalendarCheck,   label: "Bookings" },
+  { to: "/admin/sub/payments",     icon: CreditCard,      label: "Payments" },
   { to: "/admin/sub/settings",     icon: Settings,        label: "Settings" },
 ];
 
