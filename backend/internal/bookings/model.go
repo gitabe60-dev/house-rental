@@ -16,6 +16,7 @@ type Booking struct {
 	CityName           string     `json:"city_name,omitempty"`
 	OwnerID            string     `json:"owner_id,omitempty"`
 	OwnerName          string     `json:"owner_name,omitempty"`
+	SubAdminName       string     `json:"sub_admin_name,omitempty"`
 	CheckInDate        string     `json:"check_in_date"`
 	CheckOutDate       string     `json:"check_out_date"`
 	NumberOfGuests     int        `json:"number_of_guests"`
@@ -69,6 +70,7 @@ type BookingListFilter struct {
 	SubAdminID string
 	CityID     string
 	Status     string
+	Search     string
 	Page       int
 	PerPage    int
 }

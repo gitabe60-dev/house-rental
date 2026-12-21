@@ -302,6 +302,13 @@ func (s *Service) List(f BookingListFilter) ([]Booking, int, error) {
 		args = append(args, f.Status)
 		idx++
 	}
+	if f.Search != "" {
+		conds = append(conds, fmt.Sprintf(
+			`(u.full_name ILIKE $%d OR u.email ILIKE $%d OR b.booking_code ILIKE $%d OR p.title ILIKE $%d)`,
+			idx, idx, idx, idx))
+		args = append(args, "%"+f.Search+"%")
+		idx++
+	}
 
 	where := "WHERE " + strings.Join(conds, " AND ")
 
@@ -325,6 +332,8 @@ func (s *Service) List(f BookingListFilter) ([]Booking, int, error) {
 		       b.property_id, p.title, p.property_type::text, c.name,
 		       COALESCE(pi.image_url,''),
 		       b.owner_id,
+		       COALESCE(ou.full_name,'') AS owner_name,
+		       COALESCE(sa.full_name,'') AS sub_admin_name,
 		       b.check_in_date::text, b.check_out_date::text,
 		       b.number_of_months, b.monthly_price, b.total_amount, b.currency,
 		       b.status::text, b.created_at,
@@ -334,6 +343,8 @@ func (s *Service) List(f BookingListFilter) ([]Booking, int, error) {
 		JOIN properties p ON p.id=b.property_id
 		JOIN cities c ON c.id=p.city_id
 		LEFT JOIN property_images pi ON pi.property_id=p.id AND pi.is_primary=TRUE
+		LEFT JOIN users ou ON ou.id=b.owner_id
+		LEFT JOIN users sa ON sa.id=b.sub_admin_id
 		LEFT JOIN payments pay ON pay.booking_id=b.id
 		%s ORDER BY b.created_at DESC
 		LIMIT $%d OFFSET $%d`, where, idx, idx+1), args...)
@@ -352,6 +363,8 @@ func (s *Service) List(f BookingListFilter) ([]Booking, int, error) {
 			&b.PropertyID, &b.PropertyTitle, &b.PropertyType, &b.CityName,
 			&b.PropertyImage,
 			&ownerID,
+			&b.OwnerName,
+			&b.SubAdminName,
 			&b.CheckInDate, &b.CheckOutDate,
 			&b.NumberOfMonths, &b.MonthlyPrice, &b.TotalAmount, &b.Currency,
 			&b.Status, &b.CreatedAt,

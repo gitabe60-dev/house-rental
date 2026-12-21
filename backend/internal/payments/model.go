@@ -54,6 +54,7 @@ type PaymentListFilter struct {
 	CityID     string
 	Status     string
 	Method     string
+	Search     string
 	Page       int
 	PerPage    int
 }

@@ -125,6 +125,7 @@ func (h *Handler) AdminList(c *gin.Context) {
 	f := PaymentListFilter{
 		Status:  c.Query("status"),
 		Method:  c.Query("method"),
+		Search:  c.Query("search"),
 		Page:    page,
 		PerPage: perPage,
 	}

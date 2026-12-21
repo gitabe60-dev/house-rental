@@ -121,6 +121,7 @@ func (h *Handler) AdminList(c *gin.Context) {
 	f := BookingListFilter{
 		PropertyID: c.Query("property_id"),
 		Status:     c.Query("status"),
+		Search:     c.Query("search"),
 		Page:       page,
 		PerPage:    perPage,
 	}

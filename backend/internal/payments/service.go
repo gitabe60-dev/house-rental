@@ -215,6 +215,13 @@ func (s *Service) List(f PaymentListFilter) ([]Payment, int, error) {
 		args = append(args, f.Method)
 		idx++
 	}
+	if f.Search != "" {
+		conds = append(conds, fmt.Sprintf(
+			`(u.full_name ILIKE $%d OR u.email ILIKE $%d OR pay.payment_code ILIKE $%d OR b.booking_code ILIKE $%d OR pay.transaction_id ILIKE $%d OR p.title ILIKE $%d)`,
+			idx, idx, idx, idx, idx, idx))
+		args = append(args, "%"+f.Search+"%")
+		idx++
+	}
 
 	where := "WHERE " + strings.Join(conds, " AND ")
 
@@ -241,12 +248,16 @@ func (s *Service) List(f PaymentListFilter) ([]Payment, int, error) {
 		       p.title, p.property_type::text, c.name,
 		       pay.method::text, pay.amount, pay.currency,
 		       pay.transaction_id, pay.screenshot_url,
-		       pay.status::text, pay.created_at
+		       COALESCE(pay.payer_name,''), COALESCE(pay.payer_phone,''),
+		       COALESCE(pay.rejection_reason,''),
+		       pay.status::text, pay.created_at,
+		       COALESCE(vu.full_name,'') AS verifier_name
 		FROM payments pay
 		JOIN bookings b ON b.id=pay.booking_id
 		JOIN users u ON u.id=pay.user_id
 		JOIN properties p ON p.id=b.property_id
 		JOIN cities c ON c.id=p.city_id
+		LEFT JOIN users vu ON vu.id=pay.verified_by
 		%s ORDER BY pay.created_at DESC
 		LIMIT $%d OFFSET $%d`, where, idx, idx+1), args...)
 	if err != nil {
@@ -258,6 +269,7 @@ func (s *Service) List(f PaymentListFilter) ([]Payment, int, error) {
 	for rows.Next() {
 		pay := Payment{}
 		var bookCode, uName, uEmail, pTitle, pType, cityName sql.NullString
+		var payerName, payerPhone, rejReason, verifierName string
 		if err := rows.Scan(
 			&pay.ID, &pay.PaymentCode,
 			&pay.BookingID, &bookCode,
@@ -265,16 +277,22 @@ func (s *Service) List(f PaymentListFilter) ([]Payment, int, error) {
 			&pTitle, &pType, &cityName,
 			&pay.Method, &pay.Amount, &pay.Currency,
 			&pay.TransactionID, &pay.ScreenshotURL,
+			&payerName, &payerPhone, &rejReason,
 			&pay.Status, &pay.CreatedAt,
+			&verifierName,
 		); err != nil {
 			continue
 		}
-		pay.BookingCode = bookCode.String
-		pay.UserName = uName.String
-		pay.UserEmail = uEmail.String
-		pay.PropertyTitle = pTitle.String
-		pay.PropertyType = pType.String
-		pay.CityName = cityName.String
+		pay.BookingCode     = bookCode.String
+		pay.UserName        = uName.String
+		pay.UserEmail       = uEmail.String
+		pay.PropertyTitle   = pTitle.String
+		pay.PropertyType    = pType.String
+		pay.CityName        = cityName.String
+		pay.PayerName       = payerName
+		pay.PayerPhone      = payerPhone
+		pay.RejectionReason = rejReason
+		pay.VerifierName    = verifierName
 		list = append(list, pay)
 	}
 	return list, total, nil
