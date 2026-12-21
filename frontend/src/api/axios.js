@@ -1,10 +1,19 @@
 import axios from "axios";
 
-const API_BASE = import.meta.env.VITE_API_URL || "/api/v1";
+// Use absolute URL to backend directly — avoids Vite proxy issues
+// Falls back to relative path (Vite proxy) if VITE_API_URL is set to /api/v1
+const API_BASE = (() => {
+  const envUrl = import.meta.env.VITE_API_URL;
+  // If explicitly set to an absolute URL, use it
+  if (envUrl && envUrl.startsWith("http")) return envUrl;
+  // Default: direct to backend (works even if Vite proxy is misconfigured)
+  return "http://localhost:8080/api/v1";
+})();
 
 const api = axios.create({
   baseURL: API_BASE,
   timeout: 30000,
+  withCredentials: false,
 });
 
 // Attach access token

@@ -24,44 +24,57 @@ export default function LoginPage() {
     if (emailErr || passwordErr) return;
     setLoading(true);
     localStorage.clear();
-    try {
-      const res  = await fetch("/api/v1/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setError(res.status === 429 ? "Too many attempts. Wait 1 minute." :
-                 res.status === 403 ? "Account locked. Contact support." :
-                 data.error || "Invalid email or password.");
-        return;
-      }
-      const { access_token, refresh_token, user } = data.data;
-      localStorage.setItem("access_token",  access_token);
-      localStorage.setItem("refresh_token", refresh_token);
-      localStorage.setItem("user",          JSON.stringify(user));
 
-      // Check if user was redirected from a booking flow
-      const pendingBooking = sessionStorage.getItem("pending_booking");
-      if (pendingBooking && user.role === "user") {
-        // Registered user going back to booking
-        sessionStorage.removeItem("pending_booking");
-        window.location.href = "/booking/new?restore=1";
-        return;
+    // Try proxy first, fall back to direct backend URL
+    const urls = ["/api/v1/auth/login", "http://localhost:8080/api/v1/auth/login"];
+    let res, data;
+    for (const url of urls) {
+      try {
+        res  = await fetch(url, {
+          method:  "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+        });
+        data = await res.json();
+        break;
+      } catch {
+        if (url === urls[urls.length - 1]) {
+          setError("Cannot connect to server. Make sure the backend is running on port 8080.");
+          setLoading(false);
+          return;
+        }
       }
-      const pendingPayment = sessionStorage.getItem("pending_payment");
-      if (pendingPayment && user.role === "user") {
-        sessionStorage.removeItem("pending_payment");
-        window.location.href = "/payment/new?restore=1";
-        return;
-      }
+    }
 
-      const dest = { super_admin: "/admin/super", sub_admin: "/admin/sub", owner: "/admin/owner" }[user.role] || "/dashboard";
-      window.location.href = dest;
-    } catch {
-      setError("Cannot connect to server. Make sure the backend is running.");
-    } finally { setLoading(false); }
+    if (!res.ok || !data.success) {
+      setError(
+        res.status === 429 ? "Too many attempts. Wait 1 minute." :
+        res.status === 403 ? "Account locked. Contact support." :
+        data.error || "Invalid email or password."
+      );
+      setLoading(false);
+      return;
+    }
+
+    const { access_token, refresh_token, user } = data.data;
+    localStorage.setItem("access_token",  access_token);
+    localStorage.setItem("refresh_token", refresh_token);
+    localStorage.setItem("user",          JSON.stringify(user));
+
+    const pendingBooking = sessionStorage.getItem("pending_booking");
+    if (pendingBooking && user.role === "user") {
+      window.location.href = "/booking/new?restore=1";
+      return;
+    }
+    const pendingPayment = sessionStorage.getItem("pending_payment");
+    if (pendingPayment && user.role === "user") {
+      sessionStorage.removeItem("pending_payment");
+      window.location.href = "/payment/new?restore=1";
+      return;
+    }
+    const dest = { super_admin: "/admin/super", sub_admin: "/admin/sub", owner: "/admin/owner" }[user.role] || "/dashboard";
+    window.location.href = dest;
+    setLoading(false);
   };
 
   return (

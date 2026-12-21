@@ -56,42 +56,60 @@ export default function RegisterPage() {
     if (hasErrors(errors)) return;
     setLoading(true);
     localStorage.clear();
-    try {
-      const res  = await fetch("/api/v1/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          full_name: form.full_name.trim(),
-          email:     form.email.trim().toLowerCase(),
-          phone:     form.phone.trim() || undefined,
-          password:  form.password,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) { setServerError(data.error || "Registration failed."); return; }
-      const { access_token, refresh_token, user } = data.data;
-      localStorage.setItem("access_token",  access_token);
-      localStorage.setItem("refresh_token", refresh_token);
-      localStorage.setItem("user",          JSON.stringify(user));
+    setServerError("");
 
-      // Check if user was in a booking flow before registering
-      // Don't remove pending_booking here — BookingFormPage will read and remove it
-      const pendingBooking = sessionStorage.getItem("pending_booking");
-      if (pendingBooking) {
-        window.location.href = "/booking/new?restore=1";
-        return;
+    // Try proxy first, fall back to direct backend URL
+    const urls = ["/api/v1/auth/register", "http://localhost:8080/api/v1/auth/register"];
+    let res, data;
+    for (const url of urls) {
+      try {
+        res  = await fetch(url, {
+          method:  "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            full_name: form.full_name.trim(),
+            email:     form.email.trim().toLowerCase(),
+            phone:     form.phone.trim() || undefined,
+            password:  form.password,
+          }),
+        });
+        data = await res.json();
+        break; // success — stop trying
+      } catch {
+        if (url === urls[urls.length - 1]) {
+          // Both URLs failed — genuine network issue
+          setServerError("Cannot connect to server. Make sure the backend is running on port 8080.");
+          setLoading(false);
+          return;
+        }
+        // Try next URL
       }
-      const pendingPayment = sessionStorage.getItem("pending_payment");
-      if (pendingPayment) {
-        window.location.href = "/payment/new?restore=1";
-        return;
-      }
-      window.location.href = "/dashboard";
-    } catch (err) {
-      console.error("Register error:", err);
-      setServerError("Cannot connect to server. Make sure the backend is running on port 8080.");
     }
-    finally  { setLoading(false); }
+
+    if (!res.ok || !data.success) {
+      setServerError(data.error || "Registration failed. Please try again.");
+      setLoading(false);
+      return;
+    }
+
+    const { access_token, refresh_token, user } = data.data;
+    localStorage.setItem("access_token",  access_token);
+    localStorage.setItem("refresh_token", refresh_token);
+    localStorage.setItem("user",          JSON.stringify(user));
+
+    // Check if user was in a booking flow before registering
+    const pendingBooking = sessionStorage.getItem("pending_booking");
+    if (pendingBooking) {
+      window.location.href = "/booking/new?restore=1";
+      return;
+    }
+    const pendingPayment = sessionStorage.getItem("pending_payment");
+    if (pendingPayment) {
+      window.location.href = "/payment/new?restore=1";
+      return;
+    }
+    window.location.href = "/dashboard";
+    setLoading(false);
   };
 
   return (
