@@ -452,23 +452,36 @@ func (s *Service) Cancel(id, userID, reason string) (*Booking, error) {
 
 // ─── National ID helpers used by handler ─────────────────────────────────────
 
-func (s *Service) SaveNationalID(bookingID, userID, filePath, idType string) error {
+func (s *Service) SaveNationalID(bookingID, userID, frontPath, backPath, idType string) error {
 	_, err := s.db.Exec(
-		`UPDATE bookings SET national_id_url=$1, national_id_type=$2 WHERE id=$3`,
-		filePath, idType, bookingID,
+		`UPDATE bookings
+		 SET national_id_url=$1, national_id_back_url=NULLIF($2,''), national_id_type=$3
+		 WHERE id=$4`,
+		frontPath, backPath, idType, bookingID,
 	)
 	return err
 }
 
-func (s *Service) GetNationalIDInfo(bookingID string) (string, string, error) {
-	var url, idType sql.NullString
+type NationalIDInfo struct {
+	FrontURL string `json:"url"`       // kept as "url" for backward compat
+	BackURL  string `json:"back_url"`
+	Type     string `json:"type"`
+}
+
+func (s *Service) GetNationalIDInfo(bookingID string) (*NationalIDInfo, error) {
+	var front, back, idType sql.NullString
 	err := s.db.QueryRow(
-		`SELECT national_id_url, national_id_type FROM bookings WHERE id=$1`, bookingID,
-	).Scan(&url, &idType)
+		`SELECT national_id_url, national_id_back_url, national_id_type FROM bookings WHERE id=$1`,
+		bookingID,
+	).Scan(&front, &back, &idType)
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
-	return url.String, idType.String, nil
+	return &NationalIDInfo{
+		FrontURL: front.String,
+		BackURL:  back.String,
+		Type:     idType.String,
+	}, nil
 }
 
 type StatusHistoryEntry struct {

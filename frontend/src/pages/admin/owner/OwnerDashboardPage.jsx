@@ -47,6 +47,7 @@ export default function OwnerDashboardPage() {
 
   // National ID viewer (bookings tab)
   const [viewNatID,    setViewNatID]   = useState(null);
+  const [viewNatIDTab, setViewNatIDTab]= useState("front"); // "front" | "back"
 
   // Full-screen zoom overlay
   const [fullImg,      setFullImg]     = useState(null);
@@ -94,18 +95,20 @@ export default function OwnerDashboardPage() {
 
   // ── Load national ID for booking ──────────────────────────────────────────
   const loadNationalID = async (booking) => {
+    setViewNatIDTab("front");
     try {
       const { data } = await bookingsAPI.getNationalID(booking.id);
       setViewNatID({
-        url:         data.data?.url || "",
-        type:        data.data?.type || "national_id",
+        url:         data.data?.url     || "",
+        backUrl:     data.data?.back_url || "",
+        type:        data.data?.type    || "national_id",
         bookingCode: booking.booking_code,
         tenantName:  booking.user_name,
         tenantEmail: booking.user_email,
       });
     } catch {
       setViewNatID({
-        url: "", type: "national_id",
+        url: "", backUrl: "", type: "national_id",
         bookingCode: booking.booking_code,
         tenantName:  booking.user_name,
         tenantEmail: booking.user_email,
@@ -122,6 +125,7 @@ export default function OwnerDashboardPage() {
       try {
         const { data } = await bookingsAPI.getNationalID(booking.id);
         setSelected(p => ({ ...p, _nationalID: data.data }));
+        // data.data shape: { url, back_url, type }
       } catch {}
     }
   };
@@ -641,7 +645,7 @@ export default function OwnerDashboardPage() {
                 </div>
               </div>
 
-              {/* National ID Document */}
+              {/* National ID Document — front + back tabs */}
               <div>
                 <p className="text-xs font-black text-gray-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <FileText size={12} /> Tenant Identity Document
@@ -651,46 +655,70 @@ export default function OwnerDashboardPage() {
                     <AlertCircle size={16} className="flex-shrink-0" />
                     <span>No identity document uploaded for this booking.</span>
                   </div>
-                ) : (
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5">
-                      <span className="text-xl">
-                        {selected._nationalID.type === "passport" ? "📘" :
-                         selected._nationalID.type === "driving_license" ? "🚗" : "🪪"}
-                      </span>
-                      <div>
-                        <p className="text-sm font-bold text-blue-800">
-                          {ID_TYPE_LABEL[selected._nationalID.type] || "Identity Document"}
-                        </p>
-                        <p className="text-xs text-blue-600">Uploaded by tenant during booking</p>
-                      </div>
-                    </div>
-                    <div className="relative rounded-2xl overflow-hidden border-2 border-blue-200 bg-gray-50 cursor-zoom-in group"
-                      onClick={() => selected._nationalID.url && setFullImg(buildImageUrl(selected._nationalID.url))}>
-                      {selected._nationalID.url.toLowerCase().endsWith(".pdf") ? (
-                        <div className="flex flex-col items-center justify-center py-10 text-gray-500">
-                          <FileText size={48} className="mb-2 text-blue-500" />
-                          <p className="font-bold text-blue-700">PDF Document</p>
-                          <a href={buildImageUrl(selected._nationalID.url)} target="_blank" rel="noopener noreferrer"
-                            className="mt-2 text-sm text-primary-600 font-bold hover:underline"
-                            onClick={e => e.stopPropagation()}>
-                            Open PDF ↗
-                          </a>
+                ) : (() => {
+                  const nid     = selected._nationalID;
+                  const hasBack = !!nid.back_url;
+                  const idTab   = selected._idTab || "front";
+                  const activeUrl = idTab === "back" && hasBack ? nid.back_url : nid.url;
+                  return (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5">
+                        <span className="text-xl">
+                          {nid.type === "passport" ? "📘" : nid.type === "driving_license" ? "🚗" : "🪪"}
+                        </span>
+                        <div className="flex-1">
+                          <p className="text-sm font-bold text-blue-800">
+                            {ID_TYPE_LABEL[nid.type] || "Identity Document"}
+                          </p>
+                          <p className="text-xs text-blue-600">Uploaded by tenant during booking</p>
                         </div>
-                      ) : (
-                        <>
-                          <img src={buildImageUrl(selected._nationalID.url)} alt="Identity document"
-                            className="w-full max-h-56 object-contain"
-                            onError={e => { if (!e.target.dataset.tried) { e.target.dataset.tried="1"; e.target.src=selected._nationalID.url; }}} />
-                          <div className="absolute top-2 right-2 bg-black/60 text-white p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 text-xs">
-                            <ZoomIn size={12} /> Zoom
-                          </div>
-                        </>
+                        {hasBack && (
+                          <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-0.5 rounded-full">✓ Both sides</span>
+                        )}
+                      </div>
+                      {hasBack && (
+                        <div className="flex gap-2">
+                          {[{ id:"front", icon:"🪪", label:"Front Side" }, { id:"back", icon:"🔄", label:"Back Side" }].map(({ id, icon, label }) => (
+                            <button key={id} type="button"
+                              onClick={() => setSelected(p => ({ ...p, _idTab: id }))}
+                              className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold border-2 transition-all ${
+                                idTab === id ? "border-blue-500 bg-blue-50 text-blue-700" : "border-gray-200 bg-white text-gray-500 hover:border-gray-300"
+                              }`}>
+                              {icon} {label}
+                            </button>
+                          ))}
+                        </div>
                       )}
+                      <div className="relative rounded-2xl overflow-hidden border-2 border-blue-200 bg-gray-50 cursor-zoom-in group min-h-[100px]"
+                        onClick={() => activeUrl && setFullImg(buildImageUrl(activeUrl))}>
+                        {activeUrl.toLowerCase().endsWith(".pdf") ? (
+                          <div className="flex flex-col items-center justify-center py-10 text-gray-500">
+                            <FileText size={48} className="mb-2 text-blue-500" />
+                            <p className="font-bold text-blue-700">PDF Document</p>
+                            <a href={buildImageUrl(activeUrl)} target="_blank" rel="noopener noreferrer"
+                              className="mt-2 text-sm text-primary-600 font-bold hover:underline"
+                              onClick={e => e.stopPropagation()}>
+                              Open PDF ↗
+                            </a>
+                          </div>
+                        ) : (
+                          <>
+                            <img src={buildImageUrl(activeUrl)} alt="Identity document"
+                              className="w-full max-h-56 object-contain"
+                              onError={e => { if (!e.target.dataset.tried) { e.target.dataset.tried="1"; e.target.src=activeUrl; }}} />
+                            <div className="absolute top-2 right-2 bg-black/60 text-white p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 text-xs">
+                              <ZoomIn size={12} /> Zoom
+                            </div>
+                          </>
+                        )}
+                        <div className="absolute bottom-2 left-2 bg-black/60 text-white text-xs font-bold px-2 py-1 rounded-lg">
+                          {idTab === "back" ? "🔄 Back Side" : "🪪 Front Side"}
+                        </div>
+                      </div>
+                      <p className="text-xs text-gray-400 text-center">Click image to enlarge · Used for identity verification only</p>
                     </div>
-                    <p className="text-xs text-gray-400 text-center">Click image to enlarge · Used for identity verification only</p>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
 
               {/* Verification Checklist */}
@@ -779,18 +807,27 @@ export default function OwnerDashboardPage() {
         </div>
       )}
 
-      {/* ═══ National ID Viewer (Bookings tab) ═══ */}
+      {/* ═══ National ID Viewer (Bookings tab) — front + back tabs ═══ */}
       {viewNatID && (
         <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl">
-            <div className="flex items-center justify-between p-5 border-b border-gray-100">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between p-5 border-b border-gray-100 sticky top-0 bg-white z-10">
               <div>
-                <h3 className="font-bold text-gray-900 text-lg">🪪 Identity Document</h3>
+                <h3 className="font-bold text-gray-900 text-lg flex items-center gap-2">
+                  🪪 Identity Document
+                  {viewNatID.backUrl && (
+                    <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-0.5 rounded-full">Both sides</span>
+                  )}
+                </h3>
                 <p className="text-xs text-gray-500 mt-0.5">{viewNatID.tenantName} · {viewNatID.bookingCode}</p>
               </div>
-              <button onClick={() => setViewNatID(null)} className="p-2 rounded-xl text-gray-400 hover:bg-gray-100"><X size={18} /></button>
+              <button onClick={() => setViewNatID(null)} className="p-2 rounded-xl text-gray-400 hover:bg-gray-100">
+                <X size={18} />
+              </button>
             </div>
+
             <div className="p-5 space-y-4">
+              {/* Tenant info */}
               <div className="flex items-center gap-3 bg-gray-50 rounded-xl p-3">
                 <div className="w-10 h-10 rounded-full bg-primary-100 flex items-center justify-center text-primary-700 font-bold flex-shrink-0">
                   {viewNatID.tenantName?.[0]?.toUpperCase()}
@@ -799,38 +836,77 @@ export default function OwnerDashboardPage() {
                   <p className="font-bold text-gray-900 text-sm">{viewNatID.tenantName}</p>
                   <p className="text-xs text-gray-500">{viewNatID.tenantEmail}</p>
                 </div>
+                <div className="ml-auto">
+                  <span className="text-xs bg-blue-50 text-blue-700 font-bold px-2.5 py-1 rounded-full border border-blue-200">
+                    {viewNatID.type === "passport" ? "📘 Passport" : viewNatID.type === "driving_license" ? "🚗 Driving License" : "🪪 National ID"}
+                  </span>
+                </div>
               </div>
+
               {!viewNatID.url ? (
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-center gap-2 text-sm text-amber-700">
-                  <AlertCircle size={16} /> No identity document uploaded for this booking.
+                  <AlertCircle size={16} className="flex-shrink-0" /> No identity document uploaded for this booking.
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5">
-                    <span className="text-xl">
-                      {viewNatID.type === "passport" ? "📘" : viewNatID.type === "driving_license" ? "🚗" : "🪪"}
-                    </span>
-                    <p className="font-bold text-blue-800 text-sm">{ID_TYPE_LABEL[viewNatID.type] || "Identity Document"}</p>
-                  </div>
-                  <div className="rounded-2xl overflow-hidden border-2 border-blue-200 cursor-zoom-in"
-                    onClick={() => setFullImg(buildImageUrl(viewNatID.url))}>
-                    {viewNatID.url.toLowerCase().endsWith(".pdf") ? (
-                      <div className="flex flex-col items-center justify-center py-10 bg-gray-50 text-gray-500">
-                        <FileText size={48} className="mb-2 text-blue-500" />
-                        <a href={buildImageUrl(viewNatID.url)} target="_blank" rel="noopener noreferrer"
-                          className="text-sm text-primary-600 font-bold hover:underline"
-                          onClick={e => e.stopPropagation()}>Open PDF ↗</a>
+                  {/* Front / Back tab switcher */}
+                  {viewNatID.backUrl && (
+                    <div className="flex gap-2">
+                      {[{ id:"front", icon:"🪪", label:"Front Side" }, { id:"back", icon:"🔄", label:"Back Side" }].map(({ id, icon, label }) => (
+                        <button key={id} type="button"
+                          onClick={() => setViewNatIDTab(id)}
+                          className={`flex-1 flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold border-2 transition-all ${
+                            viewNatIDTab === id
+                              ? "border-blue-500 bg-blue-50 text-blue-700 shadow-sm"
+                              : "border-gray-200 bg-white text-gray-500 hover:border-gray-300"
+                          }`}>
+                          <span className="text-base">{icon}</span> {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* ID image */}
+                  {(() => {
+                    const url = viewNatIDTab === "back" && viewNatID.backUrl ? viewNatID.backUrl : viewNatID.url;
+                    return (
+                      <div className="rounded-2xl overflow-hidden border-2 border-blue-200 cursor-zoom-in group relative bg-gray-50"
+                        onClick={() => setFullImg(buildImageUrl(url))}>
+                        {url.toLowerCase().endsWith(".pdf") ? (
+                          <div className="flex flex-col items-center justify-center py-12 text-gray-500">
+                            <FileText size={48} className="mb-2 text-blue-500" />
+                            <p className="font-bold text-blue-700 mb-2">PDF Document</p>
+                            <a href={buildImageUrl(url)} target="_blank" rel="noopener noreferrer"
+                              className="text-sm text-primary-600 font-bold hover:underline"
+                              onClick={e => e.stopPropagation()}>
+                              Open PDF ↗
+                            </a>
+                          </div>
+                        ) : (
+                          <>
+                            <img src={buildImageUrl(url)} alt="ID document"
+                              className="w-full max-h-72 object-contain"
+                              onError={e => { if (!e.target.dataset.tried) { e.target.dataset.tried="1"; e.target.src=url; }}} />
+                            <div className="absolute top-2 right-2 bg-black/60 text-white p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 text-xs">
+                              <ZoomIn size={12} /> Zoom
+                            </div>
+                          </>
+                        )}
+                        {/* Side label */}
+                        <div className="absolute bottom-2 left-2 bg-black/60 text-white text-xs font-bold px-2 py-1 rounded-lg">
+                          {viewNatIDTab === "back" ? "🔄 Back Side" : "🪪 Front Side"}
+                        </div>
                       </div>
-                    ) : (
-                      <img src={buildImageUrl(viewNatID.url)} alt="ID"
-                        className="w-full max-h-64 object-contain bg-gray-50"
-                        onError={e => { if (!e.target.dataset.tried) { e.target.dataset.tried="1"; e.target.src=viewNatID.url; }}} />
-                    )}
-                  </div>
-                  <p className="text-xs text-gray-400 text-center">Click to enlarge · Confidential — for verification only</p>
+                    );
+                  })()}
+
+                  <p className="text-xs text-gray-400 text-center">
+                    Click to enlarge · Confidential — for owner verification only
+                  </p>
                 </>
               )}
             </div>
+
             <div className="p-4 border-t border-gray-100">
               <button onClick={() => setViewNatID(null)} className="btn-secondary w-full">Close</button>
             </div>

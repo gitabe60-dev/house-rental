@@ -181,31 +181,58 @@ func (h *Handler) Cancel(c *gin.Context) {
 	utils.OK(c, "Booking cancelled", booking)
 }
 
-// POST /bookings/:id/national-id  — user uploads national ID
+// POST /bookings/:id/national-id  — user uploads national ID (front required, back optional)
 func (h *Handler) UploadNationalID(c *gin.Context) {
-	file, header, err := c.Request.FormFile("national_id")
-	if err != nil { utils.BadRequest(c, "national_id file is required (field name: national_id)"); return }
-	defer file.Close()
-	filePath, _, _, err := utils.SaveUploadedFile(file, header)
-	if err != nil { utils.BadRequest(c, err.Error()); return }
+	// ── Front side (required) ──
+	frontFile, frontHeader, err := c.Request.FormFile("national_id")
+	if err != nil {
+		utils.BadRequest(c, "Front-side ID image is required (field: national_id)")
+		return
+	}
+	defer frontFile.Close()
+
+	frontPath, _, _, err := utils.SaveUploadedFile(frontFile, frontHeader)
+	if err != nil {
+		utils.BadRequest(c, "Failed to save front ID: "+err.Error())
+		return
+	}
+
+	// ── Back side (optional — passport may have only one side) ──
+	backPath := ""
+	backFile, backHeader, backErr := c.Request.FormFile("national_id_back")
+	if backErr == nil {
+		defer backFile.Close()
+		bp, _, _, err2 := utils.SaveUploadedFile(backFile, backHeader)
+		if err2 == nil {
+			backPath = bp
+		}
+	}
+
 	idType := c.PostForm("id_type")
-	if idType == "" { idType = "national_id" }
+	if idType == "" {
+		idType = "national_id"
+	}
+
 	userID := utils.SafeStr(c, middleware.CtxUserID)
-	if err := h.svc.SaveNationalID(c.Param("id"), userID, filePath, idType); err != nil {
+	if err := h.svc.SaveNationalID(c.Param("id"), userID, frontPath, backPath, idType); err != nil {
 		utils.InternalServerError(c, "Failed to save ID document")
 		return
 	}
-	utils.OK(c, "Identity document uploaded successfully", gin.H{"url": filePath, "type": idType})
+	utils.OK(c, "Identity document uploaded successfully", gin.H{
+		"url":      frontPath,
+		"back_url": backPath,
+		"type":     idType,
+	})
 }
 
-// GET /bookings/:id/national-id  — owner/admin view
+// GET /bookings/:id/national-id  — owner/admin view both sides
 func (h *Handler) GetNationalID(c *gin.Context) {
-	url, idType, err := h.svc.GetNationalIDInfo(c.Param("id"))
-	if err != nil { utils.NotFound(c, "Booking not found"); return }
-	utils.OK(c, "National ID info", gin.H{
-		"url":  url,
-		"type": idType,
-	})
+	info, err := h.svc.GetNationalIDInfo(c.Param("id"))
+	if err != nil {
+		utils.NotFound(c, "Booking not found")
+		return
+	}
+	utils.OK(c, "National ID info", info)
 }
 
 // GET /bookings/:id/history

@@ -50,6 +50,7 @@ export const bookingsAPI = {
   cancel:       (id,d) => api.post(`/bookings/${id}/cancel`, d),
   history:      (id)   => api.get(`/bookings/${id}/history`),
   uploadNationalID: (bookingId, form) => api.post(`/bookings/${bookingId}/national-id`, form, {
+    // form must contain: "national_id" (front, required), "national_id_back" (back, optional), "id_type"
     headers: { "Content-Type": "multipart/form-data" },
   }),
   getNationalID: (id)  => api.get(`/bookings/${id}/national-id`),

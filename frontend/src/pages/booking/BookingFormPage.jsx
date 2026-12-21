@@ -2,10 +2,11 @@ import { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate, Link, useSearchParams } from "react-router-dom";
 import {
   Calendar, MapPin, ArrowRight, AlertCircle,
-  Upload, CheckCircle, X, Home, FileText, CreditCard
+  CheckCircle, Home, FileText, CreditCard, Camera, Info
 } from "lucide-react";
 import { bookingsAPI } from "../../api";
 import { formatETB, buildImageUrl, getErrorMsg } from "../../utils/helpers";
+import CameraCapture from "../../components/common/CameraCapture";
 import toast from "react-hot-toast";
 
 const ID_TYPES = [
@@ -47,12 +48,16 @@ export default function BookingFormPage() {
   const [priceCalc,  setPriceCalc]  = useState(initialCalc || null);
   const [calcLoading,setCalcLoading]= useState(false);
 
-  // National ID state
-  const [idType,     setIdType]     = useState("national_id");
-  const [idFile,     setIdFile]     = useState(null);
-  const [idPreview,  setIdPreview]  = useState(null);
-  const [idError,    setIdError]    = useState("");
-  const fileRef = useRef();
+  // ── National ID state (front required, back optional) ──────────────────────
+  const [idType,       setIdType]       = useState("national_id");
+  const [idFrontFile,  setIdFrontFile]  = useState(null);
+  const [idFrontPrev,  setIdFrontPrev]  = useState(null);
+  const [idBackFile,   setIdBackFile]   = useState(null);
+  const [idBackPrev,   setIdBackPrev]   = useState(null);
+  const [idError,      setIdError]      = useState("");
+
+  // Passport needs only 1 side; national_id & driving_license need both
+  const needsBack = idType !== "passport";
 
   // Validation state
   const [touched,    setTouched]    = useState({});
@@ -93,31 +98,20 @@ export default function BookingFormPage() {
   const months   = Math.ceil(diffDays / 30);
   const dateError = diffDays < 30 ? `Minimum rental is 1 month. Selected: ${diffDays} days` : "";
 
-  const handleIdFile = (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) { setIdError("File too large. Max 10MB"); return; }
-    const allowedExts = ["jpg","jpeg","png","pdf","webp"];
-    const ext = file.name.split(".").pop()?.toLowerCase();
-    if (!allowedExts.includes(ext)) {
-      setIdError("Allowed formats: JPG, PNG, WEBP, PDF");
-      return;
-    }
-    setIdError("");
-    setIdFile(file);
-    if (file.type.startsWith("image/")) {
-      setIdPreview(URL.createObjectURL(file));
-    } else {
-      setIdPreview("pdf");
-    }
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setTouched({ id: true });
+    setIdError("");
 
     if (dateError) { toast.error(dateError); return; }
-    if (!idFile)   { setIdError("Please upload your ID document (required for all bookings)"); return; }
+    if (!idFrontFile) {
+      setIdError("Front side of your ID document is required");
+      return;
+    }
+    if (needsBack && !idBackFile) {
+      setIdError(`Back side is required for ${ID_TYPES.find(t=>t.value===idType)?.label}`);
+      return;
+    }
 
     setLoading(true);
     try {
@@ -132,11 +126,17 @@ export default function BookingFormPage() {
       });
       const booking = data.data;
 
-      // 2. Upload national ID
+      // 2. Upload national ID (front + back)
       const fd = new FormData();
-      fd.append("national_id", idFile);
+      fd.append("national_id",      idFrontFile);
+      fd.append("national_id_back", idBackFile || new Blob([], { type: "image/jpeg" }), idBackFile ? idBackFile.name : "");
       fd.append("id_type", idType);
-      await bookingsAPI.uploadNationalID(booking.id, fd).catch(() => {});
+      // Only send back if we actually have it
+      const fd2 = new FormData();
+      fd2.append("national_id", idFrontFile);
+      if (idBackFile) fd2.append("national_id_back", idBackFile);
+      fd2.append("id_type", idType);
+      await bookingsAPI.uploadNationalID(booking.id, fd2).catch(() => {});
 
       toast.success("✅ Booking created! Proceed to payment.");
       navigate("/payment/new", {
@@ -264,94 +264,84 @@ export default function BookingFormPage() {
                   )}
                 </div>
 
-                {/* ── NATIONAL ID UPLOAD ── */}
-                <div className="card p-5">
-                  <h4 className="font-bold text-gray-800 mb-1 flex items-center gap-2">
-                    <FileText size={16} className="text-primary-600" />
-                    Identity Verification <span className="text-red-500 ml-0.5">*</span>
-                  </h4>
-                  <p className="text-xs text-gray-500 mb-4">
-                    Ethiopian law requires identity verification for all rental agreements.
-                    Upload one of the following documents.
-                  </p>
+                {/* ── NATIONAL ID CAPTURE ── */}
+                <div className="card p-5 space-y-5">
+                  <div>
+                    <h4 className="font-bold text-gray-800 mb-1 flex items-center gap-2">
+                      <Camera size={16} className="text-primary-600" />
+                      Identity Verification <span className="text-red-500 ml-0.5">*</span>
+                    </h4>
+                    <p className="text-xs text-gray-500">
+                      Ethiopian law requires identity verification for all rental agreements.
+                      Use your camera to capture both sides or upload from your device.
+                    </p>
+                  </div>
 
                   {/* ID Type Selector */}
-                  <div className="grid grid-cols-3 gap-2 mb-4">
-                    {ID_TYPES.map(({ value, label, icon }) => (
-                      <button key={value} type="button"
-                        onClick={() => setIdType(value)}
-                        className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 transition-all text-center ${
-                          idType === value
-                            ? "border-primary-500 bg-primary-50 shadow-sm"
-                            : "border-gray-200 hover:border-gray-300"
-                        }`}>
-                        <span className="text-2xl">{icon}</span>
-                        <span className="text-xs font-semibold text-gray-700 leading-tight">{label}</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* File Upload */}
-                  <div
-                    onClick={() => fileRef.current?.click()}
-                    className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all ${
-                      idFile
-                        ? "border-green-400 bg-green-50"
-                        : touched.id && !idFile
-                          ? "border-red-400 bg-red-50"
-                          : "border-gray-300 hover:border-primary-400 hover:bg-primary-50"
-                    }`}
-                  >
-                    {idFile ? (
-                      <div>
-                        {idPreview && idPreview !== "pdf" ? (
-                          <img src={idPreview} alt="ID preview"
-                            className="max-h-32 mx-auto rounded-xl mb-2 object-contain" />
-                        ) : (
-                          <div className="text-4xl mb-2">📄</div>
-                        )}
-                        <p className="text-sm font-bold text-green-700 flex items-center justify-center gap-1.5">
-                          <CheckCircle size={15} /> {idFile.name}
-                        </p>
-                        <button type="button"
-                          onClick={e => { e.stopPropagation(); setIdFile(null); setIdPreview(null); setIdError(""); }}
-                          className="mt-2 text-xs text-red-500 hover:underline flex items-center gap-1 mx-auto">
-                          <X size={12} /> Remove and re-upload
+                  <div>
+                    <p className="text-sm font-bold text-gray-700 mb-2">Document Type <span className="text-red-500">*</span></p>
+                    <div className="grid grid-cols-3 gap-2">
+                      {ID_TYPES.map(({ value, label, icon }) => (
+                        <button key={value} type="button"
+                          onClick={() => { setIdType(value); setIdError(""); }}
+                          className={`flex flex-col items-center gap-1.5 p-3 rounded-xl border-2 transition-all text-center ${
+                            idType === value
+                              ? "border-primary-500 bg-primary-50 shadow-sm"
+                              : "border-gray-200 hover:border-gray-300 bg-white"
+                          }`}>
+                          <span className="text-2xl">{icon}</span>
+                          <span className="text-xs font-semibold text-gray-700 leading-tight">{label}</span>
                         </button>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col items-center gap-2">
-                        <div className="w-14 h-14 bg-primary-100 rounded-2xl flex items-center justify-center">
-                          <Upload size={24} className="text-primary-600" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-gray-800 text-sm">
-                            Click to upload {ID_TYPES.find(t => t.value === idType)?.label}
-                          </p>
-                          <p className="text-xs text-gray-400 mt-0.5">JPG, PNG, WEBP, PDF — Max 10MB</p>
-                        </div>
-                      </div>
-                    )}
-                    <input ref={fileRef} type="file"
-                      accept="image/*,.pdf"
-                      className="hidden"
-                      onChange={handleIdFile} />
+                      ))}
+                    </div>
                   </div>
 
-                  {idError && (
-                    <p className="text-xs text-red-600 mt-2 flex items-center gap-1">
-                      <AlertCircle size={12} /> {idError}
-                    </p>
+                  {/* Info banner about what sides are needed */}
+                  <div className="flex items-start gap-2 bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-800">
+                    <Info size={13} className="flex-shrink-0 mt-0.5 text-blue-500" />
+                    <span>
+                      {idType === "passport"
+                        ? "Passport: capture the photo page (front side only)."
+                        : `${ID_TYPES.find(t=>t.value===idType)?.label}: capture BOTH front and back sides clearly.`}
+                      {" "}Place your document on a flat, well-lit surface.
+                    </span>
+                  </div>
+
+                  {/* ── FRONT SIDE ── */}
+                  <CameraCapture
+                    label="Front Side"
+                    hint={idType === "passport" ? "Photo page" : "Side with your photo & name"}
+                    required
+                    value={idFrontFile}
+                    preview={idFrontPrev}
+                    onChange={(file, prev) => { setIdFrontFile(file); setIdFrontPrev(prev); setIdError(""); }}
+                    onClear={() => { setIdFrontFile(null); setIdFrontPrev(null); }}
+                  />
+
+                  {/* ── BACK SIDE (not for passport) ── */}
+                  {needsBack && (
+                    <CameraCapture
+                      label="Back Side"
+                      hint="Side with barcode / address"
+                      required
+                      value={idBackFile}
+                      preview={idBackPrev}
+                      onChange={(file, prev) => { setIdBackFile(file); setIdBackPrev(prev); setIdError(""); }}
+                      onClear={() => { setIdBackFile(null); setIdBackPrev(null); }}
+                    />
                   )}
-                  {!idFile && touched.id && !idError && (
-                    <p className="text-xs text-red-600 mt-2 flex items-center gap-1">
-                      <AlertCircle size={12} /> Identity document is required to proceed
+
+                  {/* Validation error */}
+                  {idError && (
+                    <p className="text-xs text-red-600 flex items-center gap-1.5">
+                      <AlertCircle size={12} className="flex-shrink-0" /> {idError}
                     </p>
                   )}
 
-                  <div className="mt-3 bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-700 flex items-start gap-2">
-                    <AlertCircle size={12} className="flex-shrink-0 mt-0.5" />
-                    <span>Your document is kept secure and only used for identity verification by the property owner.</span>
+                  {/* Security note */}
+                  <div className="flex items-start gap-2 bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-gray-600">
+                    <FileText size={12} className="flex-shrink-0 mt-0.5 text-gray-400" />
+                    <span>Your document is encrypted and only shown to the property owner for identity verification. It is never shared publicly.</span>
                   </div>
                 </div>
               </div>
@@ -387,16 +377,25 @@ export default function BookingFormPage() {
 
                   {/* ID status indicator */}
                   <div className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold ${
-                    idFile ? "bg-green-100 text-green-700" : "bg-red-50 text-red-600 border border-red-200"
+                    idFrontFile && (!needsBack || idBackFile)
+                      ? "bg-green-100 text-green-700"
+                      : "bg-red-50 text-red-600 border border-red-200"
                   }`}>
-                    {idFile
-                      ? <><CheckCircle size={14} /> ID document uploaded ✓</>
-                      : <><AlertCircle size={14} /> ID document required</>
+                    {idFrontFile && (!needsBack || idBackFile)
+                      ? <><CheckCircle size={14} />
+                          ID document{needsBack ? "s" : ""} captured ✓
+                          {idBackFile && <span className="ml-1 text-green-600">(front + back)</span>}
+                        </>
+                      : <><AlertCircle size={14} />
+                          {!idFrontFile
+                            ? "Front side required"
+                            : "Back side required"}
+                        </>
                     }
                   </div>
 
                   <button type="submit"
-                    disabled={loading || !!dateError || diffDays < 30 || !idFile || !priceCalc}
+                    disabled={loading || !!dateError || diffDays < 30 || !idFrontFile || (needsBack && !idBackFile) || !priceCalc}
                     className="btn-primary w-full py-3 text-base disabled:opacity-40">
                     {loading ? (
                       <span className="flex items-center justify-center gap-2">
