@@ -75,14 +75,22 @@ export default function RegisterPage() {
       localStorage.setItem("user",          JSON.stringify(user));
 
       // Check if user was in a booking flow before registering
+      // Don't remove pending_booking here — BookingFormPage will read and remove it
       const pendingBooking = sessionStorage.getItem("pending_booking");
       if (pendingBooking) {
-        sessionStorage.removeItem("pending_booking");
         window.location.href = "/booking/new?restore=1";
         return;
       }
+      const pendingPayment = sessionStorage.getItem("pending_payment");
+      if (pendingPayment) {
+        window.location.href = "/payment/new?restore=1";
+        return;
+      }
       window.location.href = "/dashboard";
-    } catch { setServerError("Cannot connect to server."); }
+    } catch (err) {
+      console.error("Register error:", err);
+      setServerError("Cannot connect to server. Make sure the backend is running on port 8080.");
+    }
     finally  { setLoading(false); }
   };
 
