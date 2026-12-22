@@ -1,96 +1,82 @@
 /**
  * CameraCapture — capture a photo with the device camera OR upload from file.
- *
  * Props:
- *   label        string   — e.g. "Front Side"
- *   hint         string   — helper text below label
- *   required     bool
- *   value        File|null — controlled value (the captured/uploaded File)
- *   preview      string|null — data-URL or object-URL of current image
- *   onChange     (file, previewUrl) => void
- *   onClear      () => void
+ *   label    string   — e.g. "Front Side — photo & name"
+ *   hint     string   — helper below label
+ *   required bool
+ *   value    File|null
+ *   preview  string|null — dataURL or objectURL
+ *   onChange (file, previewUrl) => void
+ *   onClear  () => void
  */
 import { useState, useRef, useCallback } from "react";
 import Webcam from "react-webcam";
 import {
-  Camera, Upload, RefreshCw, CheckCircle, X,
-  FlipHorizontal, AlertCircle, ZoomIn
+  Camera, Upload, CheckCircle, X,
+  FlipHorizontal, AlertCircle, ZoomIn,
+  RefreshCw, Sun, Maximize2
 } from "lucide-react";
 
-export default function CameraCapture({
-  label = "ID Photo",
-  hint  = "",
-  required = false,
-  value = null,
-  preview = null,
-  onChange,
-  onClear,
-}) {
+export default function CameraCapture({ label="ID Photo", hint="", required=false, value=null, preview=null, onChange, onClear }) {
   // "idle" | "camera" | "done"
-  const [mode,         setMode]         = useState("idle");
-  const [camError,     setCamError]     = useState("");
-  const [facingMode,   setFacingMode]   = useState("environment"); // back camera default
-  const [fullImg,      setFullImg]      = useState(null);
-  const [capturing,    setCapturing]    = useState(false);
+  const [mode,       setMode]       = useState("idle");
+  const [camError,   setCamError]   = useState("");
+  const [facing,     setFacing]     = useState("environment"); // back camera default
+  const [capturing,  setCapturing]  = useState(false);
+  const [flash,      setFlash]      = useState(false);        // white flash on capture
+  const [fullImg,    setFullImg]    = useState(null);
 
   const webcamRef = useRef(null);
   const fileRef   = useRef(null);
 
-  // ── Open camera ─────────────────────────────────────────────────────────────
-  const openCamera = () => {
-    setCamError("");
-    setMode("camera");
-  };
+  // ── Camera ───────────────────────────────────────────────────────────────
+  const openCamera = () => { setCamError(""); setMode("camera"); };
+  const flipCamera = () => setFacing(f => f === "environment" ? "user" : "environment");
 
-  // ── Flip between front/back camera ─────────────────────────────────────────
-  const flipCamera = () => {
-    setFacingMode(f => f === "environment" ? "user" : "environment");
-  };
-
-  // ── Capture photo from webcam ───────────────────────────────────────────────
   const capturePhoto = useCallback(() => {
-    if (!webcamRef.current) return;
+    if (!webcamRef.current || capturing) return;
     setCapturing(true);
+    // Flash effect
+    setFlash(true);
+    setTimeout(() => setFlash(false), 180);
+
     setTimeout(() => {
-      const dataUrl = webcamRef.current?.getScreenshot({ width: 1280, height: 720 });
+      const dataUrl = webcamRef.current?.getScreenshot({ width:1280, height:720 });
       if (!dataUrl) {
         setCamError("Could not capture. Try again.");
         setCapturing(false);
         return;
       }
-      // Convert dataURL → File
       fetch(dataUrl)
         .then(r => r.blob())
         .then(blob => {
-          const file = new File([blob], `id-capture-${Date.now()}.jpg`, { type: "image/jpeg" });
+          const file = new File([blob], `id-${Date.now()}.jpg`, { type:"image/jpeg" });
           onChange(file, dataUrl);
           setMode("done");
-          setCapturing(false);
-        });
-    }, 120); // slight delay so shutter flash looks intentional
-  }, [onChange]);
+        })
+        .catch(() => setCamError("Capture failed. Try uploading a file instead."))
+        .finally(() => setCapturing(false));
+    }, 150);
+  }, [capturing, onChange]);
 
-  // ── Handle file upload ──────────────────────────────────────────────────────
+  // ── File upload ───────────────────────────────────────────────────────────
   const handleFile = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      setCamError("File too large — max 10 MB");
-      return;
-    }
-    const allowed = ["jpg","jpeg","png","webp","pdf"];
+    if (file.size > 10 * 1024 * 1024) { setCamError("File too large — max 10 MB"); return; }
     const ext = file.name.split(".").pop()?.toLowerCase();
-    if (!allowed.includes(ext)) {
-      setCamError("Allowed: JPG, PNG, WEBP, PDF");
+    if (!["jpg","jpeg","png","webp","pdf"].includes(ext)) {
+      setCamError("Allowed formats: JPG, PNG, WEBP, PDF");
       return;
     }
     setCamError("");
     const url = file.type.startsWith("image/") ? URL.createObjectURL(file) : "pdf";
     onChange(file, url);
     setMode("done");
+    // reset input so same file can be re-selected if user replaces
+    e.target.value = "";
   };
 
-  // ── Clear ───────────────────────────────────────────────────────────────────
   const handleClear = () => {
     setMode("idle");
     setCamError("");
@@ -98,187 +84,285 @@ export default function CameraCapture({
     onClear?.();
   };
 
-  const videoConstraints = {
-    width: 1280, height: 720,
-    facingMode,
-  };
+  const videoConstraints = { width:1280, height:720, facingMode: facing };
 
+  // ════════════════════════════════════════════════════════
   return (
-    <div className="space-y-2">
-      {/* ── Label ── */}
+    <div className="space-y-2.5">
+
+      {/* Label */}
       <div className="flex items-center gap-1.5">
         <span className="text-sm font-bold text-gray-700">{label}</span>
-        {required && <span className="text-red-500 text-sm">*</span>}
+        {required && <span className="text-red-500">*</span>}
         {hint && <span className="text-xs text-gray-400 ml-1">— {hint}</span>}
       </div>
 
-      {/* ══ IDLE: choose camera or upload ══ */}
+      {/* ══ IDLE ══ */}
       {mode === "idle" && (
-        <div className="border-2 border-dashed border-gray-300 rounded-2xl overflow-hidden bg-gray-50">
+        <div className="rounded-2xl border-2 border-dashed border-gray-300 overflow-hidden bg-gray-50">
+
+          {/* Tips strip */}
+          <div className="bg-amber-50 border-b border-amber-100 px-4 py-2.5 flex items-center gap-2">
+            <Sun size={13} className="text-amber-500 flex-shrink-0" />
+            <p className="text-xs text-amber-700 font-medium">
+              Use good lighting · Place ID on a flat surface · Keep text clearly readable
+            </p>
+          </div>
+
+          {/* Two action buttons */}
           <div className="grid grid-cols-2 divide-x divide-dashed divide-gray-300">
-            {/* Camera side */}
+
+            {/* Camera */}
             <button type="button" onClick={openCamera}
-              className="flex flex-col items-center justify-center gap-3 py-7 px-4 hover:bg-primary-50 hover:border-primary-300 transition-colors group">
-              <div className="w-14 h-14 rounded-2xl bg-primary-100 group-hover:bg-primary-200 flex items-center justify-center transition-colors">
-                <Camera size={26} className="text-primary-600" />
+              className="flex flex-col items-center justify-center gap-3 py-7 px-5 hover:bg-blue-50 transition-colors group">
+              <div className="w-14 h-14 rounded-2xl bg-blue-100 group-hover:bg-blue-200 flex items-center justify-center transition-colors shadow-sm">
+                <Camera size={28} className="text-blue-600" />
               </div>
               <div className="text-center">
-                <p className="text-sm font-bold text-gray-800">Use Camera</p>
-                <p className="text-xs text-gray-400 mt-0.5">Take photo with your device</p>
+                <p className="text-sm font-bold text-gray-800">📸 Use Camera</p>
+                <p className="text-xs text-gray-400 mt-0.5">Instant capture from your device</p>
+                <div className="mt-2 flex flex-col gap-1 text-left">
+                  {["Open camera","Align ID in frame","Tap shutter button"].map(t => (
+                    <span key={t} className="text-[10px] text-blue-600 flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-blue-400 flex-shrink-0" />{t}
+                    </span>
+                  ))}
+                </div>
               </div>
             </button>
 
-            {/* Upload side */}
+            {/* Upload */}
             <button type="button" onClick={() => fileRef.current?.click()}
-              className="flex flex-col items-center justify-center gap-3 py-7 px-4 hover:bg-blue-50 transition-colors group">
-              <div className="w-14 h-14 rounded-2xl bg-blue-100 group-hover:bg-blue-200 flex items-center justify-center transition-colors">
-                <Upload size={26} className="text-blue-600" />
+              className="flex flex-col items-center justify-center gap-3 py-7 px-5 hover:bg-green-50 transition-colors group">
+              <div className="w-14 h-14 rounded-2xl bg-green-100 group-hover:bg-green-200 flex items-center justify-center transition-colors shadow-sm">
+                <Upload size={28} className="text-green-600" />
               </div>
               <div className="text-center">
-                <p className="text-sm font-bold text-gray-800">Upload File</p>
-                <p className="text-xs text-gray-400 mt-0.5">JPG, PNG, WEBP, PDF</p>
+                <p className="text-sm font-bold text-gray-800">📂 Upload File</p>
+                <p className="text-xs text-gray-400 mt-0.5">From your phone or computer</p>
+                <div className="mt-2 flex flex-col gap-1 text-left">
+                  {["Choose a photo file","JPG, PNG, WEBP, PDF","Max size: 10 MB"].map(t => (
+                    <span key={t} className="text-[10px] text-green-600 flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-green-400 flex-shrink-0" />{t}
+                    </span>
+                  ))}
+                </div>
               </div>
             </button>
           </div>
-          <input ref={fileRef} type="file" accept="image/*,.pdf"
-            className="hidden" onChange={handleFile} />
+
+          <input ref={fileRef} type="file" accept="image/*,.pdf" className="hidden" onChange={handleFile} />
         </div>
       )}
 
       {/* ══ CAMERA MODE ══ */}
       {mode === "camera" && (
-        <div className="rounded-2xl overflow-hidden border-2 border-primary-400 bg-black relative">
-          {/* Webcam feed */}
+        <div className="rounded-2xl overflow-hidden border-2 border-blue-500 bg-black relative select-none">
+
+          {/* Webcam */}
           <Webcam
             ref={webcamRef}
             audio={false}
             screenshotFormat="image/jpeg"
-            screenshotQuality={0.92}
+            screenshotQuality={0.93}
             videoConstraints={videoConstraints}
             onUserMediaError={() => {
-              setCamError("Camera not accessible. Please allow camera permission or use file upload.");
+              setCamError("Camera not accessible. Please allow camera permission in your browser, or use 'Upload File' instead.");
               setMode("idle");
             }}
-            className="w-full max-h-64 object-cover"
+            className="w-full max-h-72 object-cover"
           />
 
-          {/* ID outline guide overlay */}
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <div className="border-4 border-white/70 rounded-xl w-[80%] h-[65%] shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
-            <span className="absolute bottom-[18%] text-white/80 text-xs font-semibold tracking-wide">
-              Align ID within the frame
-            </span>
+          {/* White flash overlay */}
+          {flash && <div className="absolute inset-0 bg-white/60 pointer-events-none z-20" />}
+
+          {/* ID frame overlay */}
+          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-10">
+            {/* Dark surround */}
+            <div className="absolute inset-0 bg-black/40" style={{
+              WebkitMask: "radial-gradient(ellipse 78% 62% at 50% 46%, transparent 100%, black 100%)",
+              mask: "radial-gradient(ellipse 78% 62% at 50% 46%, transparent 100%, black 100%)"
+            }} />
+            {/* White border rectangle */}
+            <div className="relative border-4 border-white rounded-2xl"
+              style={{ width:"78%", height:"62%", boxShadow:"0 0 0 2px rgba(255,255,255,0.3)" }}>
+              {/* Corner accents */}
+              {["top-0 left-0 border-t-4 border-l-4",
+                "top-0 right-0 border-t-4 border-r-4",
+                "bottom-0 left-0 border-b-4 border-l-4",
+                "bottom-0 right-0 border-b-4 border-r-4"].map((cls, i) => (
+                <div key={i} className={`absolute w-6 h-6 border-blue-400 ${cls} -m-1`} />
+              ))}
+            </div>
+            <p className="absolute text-white text-xs font-bold tracking-wide mt-2"
+              style={{ top:"calc(46% + 31% + 2px)" }}>
+              Align your ID inside the frame
+            </p>
           </div>
 
-          {/* Top bar: flip + close */}
-          <div className="absolute top-2 right-2 flex gap-2">
-            <button type="button" onClick={flipCamera}
-              className="w-9 h-9 bg-black/50 hover:bg-black/70 rounded-xl flex items-center justify-center text-white transition-colors"
-              title="Flip camera">
-              <FlipHorizontal size={16} />
-            </button>
-            <button type="button" onClick={() => setMode("idle")}
-              className="w-9 h-9 bg-black/50 hover:bg-red-600/80 rounded-xl flex items-center justify-center text-white transition-colors"
-              title="Cancel">
-              <X size={16} />
-            </button>
+          {/* Top controls */}
+          <div className="absolute top-2.5 left-0 right-0 flex items-center justify-between px-3 z-30">
+            {/* Instructions */}
+            <div className="flex items-center gap-1.5 bg-black/60 backdrop-blur-sm rounded-full px-3 py-1.5">
+              <Maximize2 size={11} className="text-white/80" />
+              <span className="text-white text-[11px] font-semibold">Fill the frame · Keep steady</span>
+            </div>
+            {/* Controls */}
+            <div className="flex gap-2">
+              <button type="button" onClick={flipCamera}
+                className="w-9 h-9 bg-black/60 backdrop-blur-sm hover:bg-black/80 rounded-full flex items-center justify-center text-white transition-colors"
+                title="Flip camera">
+                <FlipHorizontal size={16} />
+              </button>
+              <button type="button" onClick={() => setMode("idle")}
+                className="w-9 h-9 bg-black/60 backdrop-blur-sm hover:bg-red-600/90 rounded-full flex items-center justify-center text-white transition-colors"
+                title="Cancel">
+                <X size={16} />
+              </button>
+            </div>
           </div>
 
-          {/* Capture button */}
-          <div className="absolute bottom-3 inset-x-0 flex items-center justify-center gap-4">
-            {/* Upload fallback */}
-            <button type="button" onClick={() => { setMode("idle"); fileRef.current?.click(); }}
-              className="flex items-center gap-1 bg-black/50 text-white text-xs font-semibold px-3 py-2 rounded-xl hover:bg-black/70 transition-colors">
-              <Upload size={13} /> File
-            </button>
+          {/* Bottom controls */}
+          <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent px-4 pt-6 pb-4 z-30">
+            <div className="flex items-center justify-between">
+              {/* Upload fallback */}
+              <button type="button"
+                onClick={() => { setMode("idle"); setTimeout(() => fileRef.current?.click(), 100); }}
+                className="flex items-center gap-1.5 bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white text-xs font-bold px-3.5 py-2.5 rounded-xl transition-colors">
+                <Upload size={13} /> Upload
+              </button>
 
-            {/* Shutter */}
-            <button type="button" onClick={capturePhoto} disabled={capturing}
-              className={`w-16 h-16 rounded-full border-4 border-white flex items-center justify-center shadow-xl transition-all ${
-                capturing ? "bg-white/40 scale-95" : "bg-white hover:bg-primary-100 active:scale-95"
-              }`}>
-              {capturing
-                ? <span className="w-6 h-6 border-2 border-primary-600/40 border-t-primary-600 rounded-full animate-spin" />
-                : <div className="w-11 h-11 bg-primary-600 rounded-full" />
-              }
-            </button>
+              {/* Shutter */}
+              <button type="button" onClick={capturePhoto} disabled={capturing}
+                className={`relative flex items-center justify-center transition-all active:scale-95 ${
+                  capturing ? "scale-95 opacity-70" : "hover:scale-105"
+                }`}
+                title="Take photo">
+                {/* Outer ring */}
+                <div className="w-18 h-18 rounded-full border-4 border-white/80 flex items-center justify-center"
+                  style={{ width:72, height:72 }}>
+                  {/* Inner button */}
+                  <div className={`rounded-full transition-all ${
+                    capturing ? "w-14 h-14 bg-white/60" : "w-14 h-14 bg-white hover:bg-primary-50"
+                  } flex items-center justify-center`}
+                    style={{ width:56, height:56 }}>
+                    {capturing
+                      ? <span className="w-6 h-6 border-2 border-primary-500/40 border-t-primary-600 rounded-full animate-spin" />
+                      : <Camera size={22} className="text-primary-700" />}
+                  </div>
+                </div>
+              </button>
 
-            {/* Flip */}
-            <button type="button" onClick={flipCamera}
-              className="flex items-center gap-1 bg-black/50 text-white text-xs font-semibold px-3 py-2 rounded-xl hover:bg-black/70 transition-colors">
-              <FlipHorizontal size={13} /> Flip
-            </button>
+              {/* Flip */}
+              <button type="button" onClick={flipCamera}
+                className="flex items-center gap-1.5 bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white text-xs font-bold px-3.5 py-2.5 rounded-xl transition-colors">
+                <FlipHorizontal size={13} /> Flip
+              </button>
+            </div>
+
+            {/* Capture hint */}
+            <p className="text-white/60 text-[11px] text-center mt-2.5 font-medium">
+              Tap the shutter button when ID is clearly visible
+            </p>
           </div>
         </div>
       )}
 
-      {/* ══ DONE: show captured/uploaded preview ══ */}
+      {/* ══ DONE ══ */}
       {mode === "done" && preview && (
-        <div className="rounded-2xl overflow-hidden border-2 border-green-400 bg-green-50 relative group">
+        <div className="rounded-2xl overflow-hidden border-2 border-green-400 bg-white shadow-sm">
+
+          {/* Success header */}
+          <div className="flex items-center gap-2.5 bg-green-50 border-b border-green-200 px-4 py-2.5">
+            <CheckCircle size={16} className="text-green-600 flex-shrink-0" />
+            <span className="text-sm font-bold text-green-800 flex-1 min-w-0 truncate">
+              {value?.name?.length > 32 ? value.name.slice(0,32)+"…" : (value?.name || "Captured")}
+            </span>
+            <span className="text-xs bg-green-200 text-green-800 font-bold px-2 py-0.5 rounded-full flex-shrink-0">✓ Saved</span>
+          </div>
+
+          {/* Preview image */}
           {preview === "pdf" ? (
-            <div className="flex flex-col items-center justify-center py-8 gap-2">
+            <div className="flex flex-col items-center justify-center py-8 gap-2 bg-gray-50">
               <div className="text-5xl">📄</div>
-              <p className="text-sm font-bold text-green-700">
-                <CheckCircle size={14} className="inline mr-1" />
-                {value?.name}
-              </p>
+              <p className="text-sm font-bold text-gray-700">PDF Document uploaded</p>
+              <p className="text-xs text-gray-400">{value?.name}</p>
             </div>
           ) : (
-            <>
+            <div className="relative group cursor-zoom-in bg-gray-100"
+              onClick={() => setFullImg(preview)}>
               <img src={preview} alt={label}
-                className="w-full max-h-48 object-contain bg-white cursor-zoom-in"
-                onClick={() => setFullImg(preview)} />
-              {/* zoom hint */}
-              <button type="button" onClick={() => setFullImg(preview)}
-                className="absolute top-2 right-10 bg-black/50 text-white p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity">
-                <ZoomIn size={13} />
-              </button>
-            </>
+                className="w-full max-h-52 object-contain p-2"
+                onError={e => { e.target.style.display="none"; }} />
+              {/* Hover zoom hint */}
+              <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
+                <div className="opacity-0 group-hover:opacity-100 transition-opacity bg-black/60 text-white px-3 py-1.5 rounded-xl flex items-center gap-1.5 text-xs font-semibold">
+                  <ZoomIn size={13} /> Tap to zoom
+                </div>
+              </div>
+            </div>
           )}
 
-          {/* Success bar */}
-          <div className="flex items-center justify-between px-3 py-2 bg-green-100 border-t border-green-200">
-            <span className="text-xs font-bold text-green-700 flex items-center gap-1.5">
-              <CheckCircle size={13} />
-              {value?.name?.length > 28 ? value.name.slice(0,28)+"…" : value?.name || "Captured"}
-            </span>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={openCamera}
-                className="text-xs text-primary-600 font-semibold hover:underline flex items-center gap-1">
-                <Camera size={11} /> Retake
-              </button>
-              <button type="button" onClick={() => fileRef.current?.click()}
-                className="text-xs text-blue-600 font-semibold hover:underline flex items-center gap-1">
-                <Upload size={11} /> Replace
-              </button>
-              <button type="button" onClick={handleClear}
-                className="text-xs text-red-500 font-semibold hover:underline flex items-center gap-1">
-                <X size={11} /> Remove
-              </button>
+          {/* Quality check prompt */}
+          {preview !== "pdf" && (
+            <div className="bg-blue-50 border-t border-blue-100 px-4 py-2.5">
+              <p className="text-xs font-bold text-blue-800 mb-1.5 flex items-center gap-1.5">
+                <CheckCircle size={11} className="text-blue-500" /> Quick check before continuing:
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  ["👁️", "Text readable?"],
+                  ["🖼️", "No glare/shadow?"],
+                  ["📐", "Fully in frame?"],
+                ].map(([icon, q]) => (
+                  <div key={q} className="bg-white rounded-lg px-2 py-1.5 text-center border border-blue-100">
+                    <span className="text-sm">{icon}</span>
+                    <p className="text-[10px] text-blue-700 font-semibold mt-0.5">{q}</p>
+                  </div>
+                ))}
+              </div>
             </div>
+          )}
+
+          {/* Action buttons */}
+          <div className="flex items-center gap-2 px-4 py-3 bg-white border-t border-gray-100">
+            <button type="button" onClick={openCamera}
+              className="flex items-center gap-1.5 text-xs text-blue-600 font-bold hover:bg-blue-50 px-3 py-2 rounded-xl transition-colors border border-blue-200">
+              <Camera size={12} /> Retake
+            </button>
+            <button type="button" onClick={() => fileRef.current?.click()}
+              className="flex items-center gap-1.5 text-xs text-green-600 font-bold hover:bg-green-50 px-3 py-2 rounded-xl transition-colors border border-green-200">
+              <Upload size={12} /> Replace
+            </button>
+            <button type="button" onClick={handleClear}
+              className="flex items-center gap-1.5 text-xs text-red-500 font-bold hover:bg-red-50 px-3 py-2 rounded-xl transition-colors border border-red-200 ml-auto">
+              <X size={12} /> Remove
+            </button>
           </div>
-          <input ref={fileRef} type="file" accept="image/*,.pdf"
-            className="hidden" onChange={handleFile} />
+          <input ref={fileRef} type="file" accept="image/*,.pdf" className="hidden" onChange={handleFile} />
         </div>
       )}
 
       {/* Error */}
       {camError && (
-        <p className="text-xs text-red-600 flex items-center gap-1.5">
-          <AlertCircle size={12} className="flex-shrink-0" /> {camError}
-        </p>
+        <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-xl px-3 py-2.5 text-xs text-red-700">
+          <AlertCircle size={13} className="flex-shrink-0 mt-0.5 text-red-500" />
+          <span>{camError}</span>
+        </div>
       )}
 
-      {/* Full-screen zoom */}
+      {/* Full-screen zoom overlay */}
       {fullImg && (
-        <div className="fixed inset-0 bg-black/90 z-[70] flex items-center justify-center p-4"
+        <div className="fixed inset-0 bg-black/95 z-[70] flex items-center justify-center p-4"
           onClick={() => setFullImg(null)}>
-          <button className="absolute top-4 right-4 w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center text-white hover:bg-white/30 z-10">
+          <button className="absolute top-4 right-4 w-11 h-11 bg-white/20 hover:bg-white/30 rounded-2xl flex items-center justify-center text-white z-10 transition-colors">
             <X size={20} />
           </button>
-          <img src={fullImg} alt="Full view"
-            className="max-w-full max-h-[88vh] object-contain rounded-xl shadow-2xl"
-            onClick={e => e.stopPropagation()} />
+          <div className="text-center" onClick={e => e.stopPropagation()}>
+            <img src={fullImg} alt="Full view"
+              className="max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl" />
+            <p className="text-white/50 text-xs mt-3">Tap outside or × to close</p>
+          </div>
         </div>
       )}
     </div>

@@ -12,6 +12,11 @@ export default function LoginPage() {
   const [error,    setError]    = useState("");
   const [touched,  setTouched]  = useState({ email: false, password: false });
 
+  // Detect if user was in the middle of booking
+  const pendingBooking = (() => {
+    try { return JSON.parse(sessionStorage.getItem("pending_booking") || "null"); } catch { return null; }
+  })();
+
   const emailErr    = validateEmail(email);
   const passwordErr = validateRequired(password, "Password");
 
@@ -135,6 +140,36 @@ export default function LoginPage() {
               <h2 className="text-2xl font-black text-gray-900">Welcome back! 👋</h2>
               <p className="text-gray-500 text-sm mt-1">Sign in to your RentEt account</p>
             </div>
+
+            {/* Booking context banner */}
+            {pendingBooking?.property && (
+              <div className="mb-5 bg-primary-50 border-2 border-primary-200 rounded-2xl p-4">
+                <p className="text-xs font-black text-primary-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                  🏠 Continue Your Booking
+                </p>
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 bg-gray-100">
+                    <img
+                      src={pendingBooking.property.primary_image
+                        ? (pendingBooking.property.primary_image.startsWith("http")
+                            ? pendingBooking.property.primary_image
+                            : `http://localhost:8080${pendingBooking.property.primary_image}`)
+                        : "https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=100&q=60"}
+                      alt=""
+                      className="w-full h-full object-cover"
+                      onError={e => { e.target.src = "https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=100&q=60"; }}
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-bold text-primary-900 text-sm truncate">{pendingBooking.property.title}</p>
+                    <p className="text-xs text-primary-600">{pendingBooking.property.city_name} · {pendingBooking.checkIn} → {pendingBooking.checkOut}</p>
+                  </div>
+                </div>
+                <p className="text-xs text-primary-600 mt-2.5 font-medium">
+                  ✅ Sign in or create an account below — you'll go straight to the booking form.
+                </p>
+              </div>
+            )}
 
             {/* Error */}
             {error && (

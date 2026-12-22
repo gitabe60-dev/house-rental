@@ -35,6 +35,11 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [serverError, setServerError] = useState("");
 
+  // Detect if user was mid-booking
+  const pendingBooking = (() => {
+    try { return JSON.parse(sessionStorage.getItem("pending_booking") || "null"); } catch { return null; }
+  })();
+
   const errors = validateForm({
     full_name: validateFullName(form.full_name),
     email:     validateEmail(form.email),
@@ -132,21 +137,48 @@ export default function RegisterPage() {
           </h1>
           <p className="text-primary-200 text-base mb-10">Ethiopia's #1 Rental Platform</p>
 
-          {/* Features — same style as Login */}
-          <div className="space-y-3 text-left max-w-xs mx-auto">
-            {[
-              ["🔍", "Browse 500+ verified properties"],
-              ["📅", "Book from 1 month minimum"],
-              ["💰", "Transparent ETB pricing"],
-              ["📱", "Telebirr, CBE & 5 more methods"],
-              ["🛡️", "Verified listings only"],
-            ].map(([icon, text]) => (
-              <div key={text} className="flex items-center gap-3 bg-white/10 backdrop-blur-sm rounded-xl px-4 py-2.5 border border-white/20">
-                <span className="text-lg">{icon}</span>
-                <span className="text-white/90 text-sm font-medium">{text}</span>
-              </div>
-            ))}
-          </div>
+          {pendingBooking?.property ? (
+            /* Show booking progress steps when mid-booking */
+            <div className="text-left max-w-xs mx-auto space-y-3">
+              <p className="text-white/80 text-xs font-bold uppercase tracking-widest mb-4">Your booking steps</p>
+              {[
+                { step:"1", icon:"✅", label:"Selected property",    done:true  },
+                { step:"2", icon:"✅", label:"Chose dates & room",    done:true  },
+                { step:"3", icon:"🔄", label:"Create account",        done:false, active:true },
+                { step:"4", icon:"🪪", label:"Upload your ID",        done:false },
+                { step:"5", icon:"💳", label:"Choose payment method", done:false },
+                { step:"6", icon:"🎉", label:"Booking confirmed!",    done:false },
+              ].map(({ step, icon, label, done, active }) => (
+                <div key={step} className={`flex items-center gap-3 px-4 py-2.5 rounded-xl border transition-all ${
+                  active ? "bg-white/20 border-white/40 shadow-lg scale-105" :
+                  done   ? "bg-white/10 border-white/20 opacity-80" :
+                           "bg-white/5  border-white/10 opacity-50"
+                }`}>
+                  <span className="text-lg flex-shrink-0">{icon}</span>
+                  <div className="flex-1 min-w-0">
+                    <p className={`text-sm font-bold ${active ? "text-white" : done ? "text-white/80" : "text-white/50"}`}>{label}</p>
+                  </div>
+                  {active && <span className="text-xs bg-white text-primary-700 font-black px-2 py-0.5 rounded-full flex-shrink-0">NOW</span>}
+                </div>
+              ))}
+            </div>
+          ) : (
+            /* Default feature list */
+            <div className="space-y-3 text-left max-w-xs mx-auto">
+              {[
+                ["🔍", "Browse 500+ verified properties"],
+                ["📅", "Book from 1 month minimum"],
+                ["💰", "Transparent ETB pricing"],
+                ["📱", "Telebirr, CBE & 5 more methods"],
+                ["🛡️", "Verified listings only"],
+              ].map(([icon, text]) => (
+                <div key={text} className="flex items-center gap-3 bg-white/10 backdrop-blur-sm rounded-xl px-4 py-2.5 border border-white/20">
+                  <span className="text-lg">{icon}</span>
+                  <span className="text-white/90 text-sm font-medium">{text}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -168,8 +200,52 @@ export default function RegisterPage() {
           <div className="bg-white rounded-3xl shadow-2xl border border-gray-100 p-8">
             <div className="mb-6">
               <h2 className="text-2xl font-black text-gray-900">Create your account</h2>
-              <p className="text-gray-500 text-sm mt-1">Join RentEt and find your perfect rental</p>
+              <p className="text-gray-500 text-sm mt-1">
+                {pendingBooking?.property
+                  ? "One more step — create your free account to complete your booking."
+                  : "Join RentEt and find your perfect rental"}
+              </p>
             </div>
+
+            {/* Booking context banner */}
+            {pendingBooking?.property && (
+              <div className="mb-5 bg-primary-50 border-2 border-primary-200 rounded-2xl p-4">
+                <p className="text-xs font-black text-primary-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                  🏠 You're booking
+                </p>
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 bg-gray-100">
+                    <img
+                      src={pendingBooking.property.primary_image
+                        ? (pendingBooking.property.primary_image.startsWith("http")
+                            ? pendingBooking.property.primary_image
+                            : `http://localhost:8080${pendingBooking.property.primary_image}`)
+                        : "https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=100&q=60"}
+                      alt=""
+                      className="w-full h-full object-cover"
+                      onError={e => { e.target.src="https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=100&q=60"; }}
+                    />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-bold text-primary-900 text-sm truncate">{pendingBooking.property.title}</p>
+                    <p className="text-xs text-primary-600 mt-0.5">{pendingBooking.property.city_name}</p>
+                    <p className="text-xs text-primary-500">{pendingBooking.checkIn} → {pendingBooking.checkOut}</p>
+                  </div>
+                  <div className="flex-shrink-0 text-right">
+                    <p className="text-xs text-primary-400 font-semibold">Total</p>
+                    <p className="text-sm font-black text-primary-700">
+                      {pendingBooking.calc?.total_amount
+                        ? `ETB ${Number(pendingBooking.calc.total_amount).toLocaleString()}`
+                        : "—"}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center gap-2 bg-green-50 border border-green-200 rounded-xl px-3 py-2 text-xs text-green-700 font-medium">
+                  <span>✅</span>
+                  After creating your account you'll go straight to upload your ID and confirm the booking — no need to search again.
+                </div>
+              </div>
+            )}
 
             {/* Server error */}
             {serverError && (
