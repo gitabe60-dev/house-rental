@@ -88,6 +88,19 @@ func (h *Handler) MyPayments(c *gin.Context) {
 	})
 }
 
+// GET /payments/owner/pending-count  — owner: quick count of payments awaiting review
+func (h *Handler) OwnerPendingCount(c *gin.Context) {
+	ownerID := utils.SafeStr(c, middleware.CtxUserID)
+	var count int
+	_ = h.svc.DB().QueryRow(`
+		SELECT COUNT(*) FROM payments pay
+		JOIN bookings b ON b.id=pay.booking_id
+		JOIN properties p ON p.id=b.property_id
+		WHERE p.owner_id=$1 AND pay.status IN ('pending','under_review')`, ownerID,
+	).Scan(&count)
+	utils.OK(c, "Pending count", map[string]int{"count": count})
+}
+
 // GET /payments/owner  — owner
 func (h *Handler) OwnerPayments(c *gin.Context) {
 	ownerID := utils.SafeStr(c, middleware.CtxUserID)
@@ -225,6 +238,7 @@ func RegisterRoutes(r *gin.RouterGroup, h *Handler) {
 		auth.POST("", middleware.RequireRoles("user"), h.Submit)
 		auth.GET("/my", middleware.RequireRoles("user"), h.MyPayments)
 		auth.GET("/owner", middleware.RequireRoles("owner"), h.OwnerPayments)
+		auth.GET("/owner/pending-count", middleware.RequireRoles("owner"), h.OwnerPendingCount)
 		auth.GET("/:id", h.GetByID)
 		auth.PATCH("/:id/verify",
 			middleware.RequireRoles("super_admin", "sub_admin"), h.Verify)

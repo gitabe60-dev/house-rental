@@ -58,16 +58,21 @@ export const bookingsAPI = {
 
 // ─── Payments ─────────────────────────────────────────────────────────────────
 export const paymentsAPI = {
-  methods:    ()      => api.get("/payments/methods"),
-  submit:     (form)  => api.post("/payments", form, {
+  methods:          ()      => api.get("/payments/methods"),
+  submit:           (form)  => api.post("/payments", form, {
     headers: { "Content-Type": "multipart/form-data" },
   }),
-  my:         (p)     => api.get("/payments/my", { params: p }),
-  owner:      (p)     => api.get("/payments/owner", { params: p }),
-  adminList:  (p)     => api.get("/admin/payments", { params: p }),
-  getOne:     (id)    => api.get(`/payments/${id}`),
-  verify:     (id, d) => api.patch(`/payments/${id}/verify`, d),
-  ownerVerify:(id, d) => api.patch(`/payments/${id}/owner-verify`, d),
+  my:               (p)     => api.get("/payments/my", { params: p }),
+  owner:            (p)     => api.get("/payments/owner", { params: p }),
+  ownerPendingCount:()      => api.get("/payments/owner/pending-count"),
+  adminList:        (p)     => api.get("/admin/payments", { params: p }),
+  getOne:           (id)    => api.get(`/payments/${id}`),
+  verify:           (id, d) => api.patch(`/payments/${id}/verify`, d),
+  ownerVerify:      (id, d) => api.patch(`/payments/${id}/owner-verify`, d),
+  // form must contain: "national_id" (front, required), "national_id_back" (back, optional), "id_type"
+  uploadNationalID: (bookingId, form) => api.post(`/bookings/${bookingId}/national-id`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  }),
 };
 
 // ─── Pricing ──────────────────────────────────────────────────────────────────

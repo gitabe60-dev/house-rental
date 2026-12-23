@@ -17,6 +17,9 @@ func NewService(db *sql.DB) *Service {
 	return &Service{db: db}
 }
 
+// DB exposes the database connection for direct queries in handler
+func (s *Service) DB() *sql.DB { return s.db }
+
 // ─── Submit Payment ───────────────────────────────────────────────────────────
 
 func (s *Service) Submit(req SubmitPaymentRequest, screenshotURL, screenshotHash, userID string) (*Payment, error) {
@@ -66,32 +69,45 @@ func (s *Service) Submit(req SubmitPaymentRequest, screenshotURL, screenshotHash
 	}
 
 	code := utils.GenerateCode("PAY")
+	deadline := time.Now().Add(24 * time.Hour)
 
 	var id string
 	err = s.db.QueryRow(`
 		INSERT INTO payments (
 			payment_code, booking_id, user_id, method, amount, currency,
 			transaction_id, screenshot_url, screenshot_hash,
-			payer_name, payer_phone, payment_date, notes, status
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending')
+			payer_name, payer_phone, payment_date, notes, status, payment_deadline
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'pending',$14)
 		RETURNING id`,
 		code, req.BookingID, userID, req.Method, totalAmount, currency,
 		req.TransactionID, screenshotURL, screenshotHash,
-		req.PayerName, req.PayerPhone, paymentDate, req.Notes,
+		req.PayerName, req.PayerPhone, paymentDate, req.Notes, deadline,
 	).Scan(&id)
 	if err != nil {
 		return nil, fmt.Errorf("failed to submit payment: %w", err)
 	}
 
-	// Create notification for admins (fire-and-forget)
+	// Notify admins AND property owner to review within 24 hours
 	_, _ = s.db.Exec(`
 		INSERT INTO notifications (user_id, type, title, message, reference_id)
 		SELECT id, 'payment_submitted',
-		       'New Payment Submitted',
-		       'A payment screenshot has been submitted for review.',
+		       '💳 New Payment — Review within 24 hours',
+		       'A payment screenshot has been submitted and requires your verification within 24 hours.',
 		       $1::uuid
 		FROM users WHERE role IN ('super_admin','sub_admin') AND is_active=TRUE
 		LIMIT 5`, id)
+
+	// Also notify the property owner
+	_, _ = s.db.Exec(`
+		INSERT INTO notifications (user_id, type, title, message, reference_id)
+		SELECT p.owner_id, 'payment_submitted',
+		       '💳 New Payment — Review within 24 hours',
+		       'A tenant submitted a payment for your property. Please review and verify or reject within 24 hours.',
+		       $1::uuid
+		FROM bookings b
+		JOIN properties p ON p.id = b.property_id
+		WHERE b.id = $2 AND p.owner_id IS NOT NULL
+		LIMIT 1`, id, req.BookingID)
 
 	return s.GetByID(id, userID, "user")
 }
@@ -106,6 +122,7 @@ func (s *Service) GetByID(id, actorID, actorRole string) (*Payment, error) {
 		payerName, payerPhone, notes           sql.NullString
 		verifiedBy, verifierName, rejectReason sql.NullString
 		paymentDate, verifiedAt, refundedAt    sql.NullTime
+		deadlineTime                           sql.NullTime
 		refundAmount                           sql.NullFloat64
 	)
 
@@ -121,7 +138,7 @@ func (s *Service) GetByID(id, actorID, actorRole string) (*Payment, error) {
 		       pay.verified_by, vu.full_name,
 		       pay.verified_at, pay.rejection_reason,
 		       pay.refund_amount, pay.refunded_at,
-		       pay.created_at
+		       pay.created_at, pay.payment_deadline
 		FROM payments pay
 		JOIN bookings b ON b.id=pay.booking_id
 		JOIN users u ON u.id=pay.user_id
@@ -141,7 +158,7 @@ func (s *Service) GetByID(id, actorID, actorRole string) (*Payment, error) {
 		&verifiedBy, &verifierName,
 		&verifiedAt, &rejectReason,
 		&refundAmount, &refundedAt,
-		&p.CreatedAt,
+		&p.CreatedAt, &deadlineTime,
 	)
 	if err == sql.ErrNoRows {
 		return nil, errors.New("payment not found")
@@ -173,6 +190,9 @@ func (s *Service) GetByID(id, actorID, actorRole string) (*Payment, error) {
 	}
 	if refundedAt.Valid {
 		p.RefundedAt = &refundedAt.Time
+	}
+	if deadlineTime.Valid {
+		p.PaymentDeadline = &deadlineTime.Time
 	}
 
 	return p, nil
@@ -251,7 +271,9 @@ func (s *Service) List(f PaymentListFilter) ([]Payment, int, error) {
 		       COALESCE(pay.payer_name,''), COALESCE(pay.payer_phone,''),
 		       COALESCE(pay.rejection_reason,''),
 		       pay.status::text, pay.created_at,
-		       COALESCE(vu.full_name,'') AS verifier_name
+		       COALESCE(vu.full_name,'') AS verifier_name,
+		       pay.payment_deadline,
+		       COALESCE(b.room_id::text,'')
 		FROM payments pay
 		JOIN bookings b ON b.id=pay.booking_id
 		JOIN users u ON u.id=pay.user_id
@@ -269,7 +291,8 @@ func (s *Service) List(f PaymentListFilter) ([]Payment, int, error) {
 	for rows.Next() {
 		pay := Payment{}
 		var bookCode, uName, uEmail, pTitle, pType, cityName sql.NullString
-		var payerName, payerPhone, rejReason, verifierName string
+		var payerName, payerPhone, rejReason, verifierName, roomID string
+		var deadline sql.NullTime
 		if err := rows.Scan(
 			&pay.ID, &pay.PaymentCode,
 			&pay.BookingID, &bookCode,
@@ -280,6 +303,8 @@ func (s *Service) List(f PaymentListFilter) ([]Payment, int, error) {
 			&payerName, &payerPhone, &rejReason,
 			&pay.Status, &pay.CreatedAt,
 			&verifierName,
+			&deadline,
+			&roomID,
 		); err != nil {
 			continue
 		}
@@ -293,6 +318,10 @@ func (s *Service) List(f PaymentListFilter) ([]Payment, int, error) {
 		pay.PayerPhone      = payerPhone
 		pay.RejectionReason = rejReason
 		pay.VerifierName    = verifierName
+		if deadline.Valid {
+			pay.PaymentDeadline = &deadline.Time
+		}
+		pay.RoomID = roomID
 		list = append(list, pay)
 	}
 	return list, total, nil
@@ -341,17 +370,22 @@ func (s *Service) Verify(paymentID, verifierID string, req VerifyPaymentRequest)
 		paymentID, verifierID, req.Action, req.Remarks,
 	)
 
-	// If approved → confirm booking, mark property reserved, notify user
+	// If approved → confirm booking, mark property + room reserved, notify user
 	if req.Action == "approved" {
 		_, _ = s.db.Exec(`
 			UPDATE bookings SET status='confirmed', confirmed_at=NOW()
 			WHERE id=$1`, bookingID)
 
-		// Mark property as unavailable (reserved) so it cannot be double-booked
+		// Mark property as unavailable (reserved)
 		_, _ = s.db.Exec(`
 			UPDATE properties SET is_available=FALSE
 			WHERE id = (SELECT property_id FROM bookings WHERE id=$1)`, bookingID)
 
+		// Mark apartment room as booked (if this is a room booking)
+		_, _ = s.db.Exec(`
+			UPDATE apartment_rooms SET status='booked'
+			WHERE current_booking_id=$1`, bookingID)
+
 		var bookerID, bookerEmail, propTitle, bookCode string
 		_ = s.db.QueryRow(`
 			SELECT b.user_id, u.email, p.title, b.booking_code
@@ -361,57 +395,31 @@ func (s *Service) Verify(paymentID, verifierID string, req VerifyPaymentRequest)
 			WHERE b.id=$1`, bookingID,
 		).Scan(&bookerID, &bookerEmail, &propTitle, &bookCode)
 
-		// In-app notification
 		_, _ = s.db.Exec(`
 			INSERT INTO notifications (user_id, type, title, message, reference_id)
 			VALUES ($1,'payment_verified',
 			        '✅ Payment Verified — Booking Confirmed!',
-			        $2,
-			        $3::uuid)`,
+			        $2, $3::uuid)`,
 			bookerID,
-			fmt.Sprintf("Great news! Your payment for '%s' (Booking: %s) has been verified. Your booking is now CONFIRMED. You may move in on your check-in date.", propTitle, bookCode),
+			fmt.Sprintf("🎉 Great news! Your payment for '%s' (Booking: %s) has been verified. Your booking is now CONFIRMED. You may move in on your check-in date. The property is now reserved for you.", propTitle, bookCode),
 			paymentID,
 		)
-		// Also notify the verifier/owner
 		_, _ = s.db.Exec(`
 			INSERT INTO notifications (user_id, type, title, message, reference_id)
-			VALUES ($1,'payment_verified','Payment Approved',$2,$3::uuid)`,
+			VALUES ($1,'payment_verified','✅ Payment Approved',$2,$3::uuid)`,
 			verifierID,
-			fmt.Sprintf("You approved the payment for '%s' (Booking: %s).", propTitle, bookCode),
+			fmt.Sprintf("You approved the payment for '%s' (Booking: %s). The property is now reserved.", propTitle, bookCode),
 			paymentID,
 		)
 	}
 
-	// If rejected → notify user with reason
+	// If rejected → release room, keep booking pending so user can resubmit, notify user
 	if req.Action == "rejected" {
-		var bookerID, bookerEmail, propTitle, bookCode string
-		_ = s.db.QueryRow(`
-			SELECT b.user_id, u.email, p.title, b.booking_code
-			FROM bookings b
-			JOIN users u ON u.id=b.user_id
-			JOIN properties p ON p.id=b.property_id
-			WHERE b.id=$1`, bookingID,
-		).Scan(&bookerID, &bookerEmail, &propTitle, &bookCode)
-
-		reason := req.Remarks
-		if reason == "" {
-			reason = "Payment details could not be verified. Please resubmit with correct screenshot and transaction ID."
-		}
-
+		// Release the apartment room so it can be booked by others
 		_, _ = s.db.Exec(`
-			INSERT INTO notifications (user_id, type, title, message, reference_id)
-			VALUES ($1,'payment_rejected',
-			        '❌ Payment Rejected — Action Required',
-			        $2,
-			        $3::uuid)`,
-			bookerID,
-			fmt.Sprintf("Your payment for '%s' (Booking: %s) was rejected. Reason: %s. Please contact support or resubmit your payment.", propTitle, bookCode, reason),
-			paymentID,
-		)
-	}
+			UPDATE apartment_rooms SET status='available', current_booking_id=NULL
+			WHERE current_booking_id=$1`, bookingID)
 
-	// If flagged → notify user
-	if req.Action == "flagged" {
 		var bookerID, propTitle, bookCode string
 		_ = s.db.QueryRow(`
 			SELECT b.user_id, p.title, b.booking_code
@@ -420,14 +428,38 @@ func (s *Service) Verify(paymentID, verifierID string, req VerifyPaymentRequest)
 			WHERE b.id=$1`, bookingID,
 		).Scan(&bookerID, &propTitle, &bookCode)
 
+		reason := req.Remarks
+		if reason == "" {
+			reason = "Payment details could not be verified. Please resubmit with the correct screenshot and transaction ID."
+		}
+
+		_, _ = s.db.Exec(`
+			INSERT INTO notifications (user_id, type, title, message, reference_id)
+			VALUES ($1,'payment_rejected',
+			        '❌ Payment Rejected — Action Required',
+			        $2, $3::uuid)`,
+			bookerID,
+			fmt.Sprintf("Your payment for '%s' (Booking: %s) was rejected.\n\nReason: %s\n\nWhat to do: Please check your payment screenshot and transaction ID, then resubmit. Your booking remains open.", propTitle, bookCode, reason),
+			paymentID,
+		)
+	}
+
+	// If flagged → keep room, notify user under review
+	if req.Action == "flagged" {
+		var bookerID, propTitle, bookCode string
+		_ = s.db.QueryRow(`
+			SELECT b.user_id, p.title, b.booking_code
+			FROM bookings b JOIN properties p ON p.id=b.property_id
+			WHERE b.id=$1`, bookingID,
+		).Scan(&bookerID, &propTitle, &bookCode)
+
 		_, _ = s.db.Exec(`
 			INSERT INTO notifications (user_id, type, title, message, reference_id)
 			VALUES ($1,'payment_submitted',
 			        '🔍 Payment Under Review',
-			        $2,
-			        $3::uuid)`,
+			        $2, $3::uuid)`,
 			bookerID,
-			fmt.Sprintf("Your payment for '%s' (Booking: %s) is currently under review. We may contact you for additional information.", propTitle, bookCode),
+			fmt.Sprintf("Your payment for '%s' (Booking: %s) is under additional review. We may contact you for more information. Please wait — no action needed from you right now.", propTitle, bookCode),
 			paymentID,
 		)
 	}

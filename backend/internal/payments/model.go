@@ -23,6 +23,8 @@ type Payment struct {
 	PaymentDate      *time.Time `json:"payment_date,omitempty"`
 	Notes            string     `json:"notes,omitempty"`
 	Status           string     `json:"status"`
+	PaymentDeadline  *time.Time `json:"payment_deadline,omitempty"`
+	RoomID           string     `json:"room_id,omitempty"`
 	VerifiedBy       string     `json:"verified_by,omitempty"`
 	VerifierName     string     `json:"verifier_name,omitempty"`
 	VerifiedAt       *time.Time `json:"verified_at,omitempty"`

@@ -16,6 +16,7 @@ import {
 } from "../../../utils/helpers";
 import StatCard from "../../../components/common/StatCard";
 import LoadingSpinner from "../../../components/common/LoadingSpinner";
+import DeadlineTimer from "../../../components/common/DeadlineTimer";
 import toast from "react-hot-toast";
 
 const ID_TYPE_LABEL = {
@@ -320,63 +321,134 @@ export default function OwnerDashboardPage() {
               <CreditCard size={40} className="mx-auto mb-3 opacity-20" />
               <p className="font-medium">No payments yet</p>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-gray-50 border-b border-gray-100">
-                    <th className="table-header text-left">Code</th>
-                    <th className="table-header text-left">Tenant</th>
-                    <th className="table-header text-left">Property</th>
-                    <th className="table-header text-left">Method</th>
-                    <th className="table-header text-left">Amount</th>
-                    <th className="table-header text-left">Date</th>
-                    <th className="table-header text-left">Status</th>
-                    <th className="table-header text-right">Review</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {payments.map(p => (
-                    <tr key={p.id} className={`hover:bg-gray-50 transition-colors ${
-                      (p.status === "pending" || p.status === "under_review") ? "bg-amber-50/50" : ""
-                    }`}>
-                      <td className="table-cell font-mono text-xs text-primary-600">{p.payment_code}</td>
-                      <td className="table-cell">
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-full bg-primary-100 flex items-center justify-center text-primary-700 font-bold text-xs flex-shrink-0">
-                            {p.user_name?.[0]?.toUpperCase()}
-                          </div>
-                          <div>
-                            <p className="font-medium text-gray-800">{p.user_name}</p>
-                            <p className="text-xs text-gray-400">{p.user_email}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="table-cell">
-                        <p className="truncate max-w-[130px] font-medium">{p.property_title}</p>
-                        <p className="text-xs text-gray-400">{p.booking_code}</p>
-                      </td>
-                      <td className="table-cell capitalize font-medium">{p.method?.replace("_"," ")}</td>
-                      <td className="table-cell font-bold text-primary-700">{formatETB(p.amount)}</td>
-                      <td className="table-cell text-gray-400 text-xs">{formatDate(p.created_at)}</td>
-                      <td className="table-cell">
-                        <span className={statusBadge(p.status)}>{p.status}</span>
-                        {(p.status === "pending" || p.status === "under_review") && (
-                          <p className="text-[10px] text-amber-600 font-bold mt-0.5 animate-pulse">⏳ Needs review</p>
-                        )}
-                      </td>
-                      <td className="table-cell text-right">
-                        <button onClick={() => openReview(p)}
-                          className="flex items-center gap-1 text-xs text-primary-600 font-bold hover:underline ml-auto bg-primary-50 px-2.5 py-1.5 rounded-lg hover:bg-primary-100 transition-colors">
-                          <Eye size={13} /> Review
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )
+          ) : (() => {
+            // Classify pending payments by urgency
+            const now = Date.now();
+            const expiringSoon = payments.filter(p =>
+              (p.status === "pending" || p.status === "under_review") &&
+              p.payment_deadline &&
+              new Date(p.payment_deadline).getTime() - now < 3 * 3600 * 1000 &&
+              new Date(p.payment_deadline).getTime() > now
+            );
+            const expired = payments.filter(p =>
+              (p.status === "pending" || p.status === "under_review") &&
+              p.payment_deadline &&
+              new Date(p.payment_deadline).getTime() <= now
+            );
+
+            return (
+              <>
+                {/* Urgency banner */}
+                {(expiringSoon.length > 0 || expired.length > 0) && (
+                  <div className={`mx-4 mt-4 rounded-2xl border-2 p-3.5 flex items-start gap-3 ${
+                    expired.length > 0
+                      ? "bg-red-50 border-red-300 text-red-900"
+                      : "bg-orange-50 border-orange-300 text-orange-900"
+                  }`}>
+                    <span className="text-2xl flex-shrink-0">
+                      {expired.length > 0 ? "🚨" : "⚠️"}
+                    </span>
+                    <div>
+                      {expired.length > 0 && (
+                        <p className="font-black text-sm">
+                          {expired.length} payment{expired.length > 1 ? "s" : ""} passed the 24-hour deadline without verification!
+                        </p>
+                      )}
+                      {expiringSoon.length > 0 && (
+                        <p className={`font-black text-sm ${expired.length > 0 ? "mt-1" : ""}`}>
+                          {expiringSoon.length} payment{expiringSoon.length > 1 ? "s" : ""} expiring within 3 hours — verify now!
+                        </p>
+                      )}
+                      <p className="text-xs mt-1 opacity-80">
+                        Review each payment below and approve or reject. Tenants are waiting for your decision.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                <div className="overflow-x-auto mt-2">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="bg-gray-50 border-b border-gray-100">
+                        <th className="table-header text-left">Code</th>
+                        <th className="table-header text-left">Tenant</th>
+                        <th className="table-header text-left">Property</th>
+                        <th className="table-header text-left">Method</th>
+                        <th className="table-header text-left">Amount</th>
+                        <th className="table-header text-left">Status</th>
+                        <th className="table-header text-left">Deadline</th>
+                        <th className="table-header text-right">Review</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-50">
+                      {payments.map(p => {
+                        const isPending  = p.status === "pending" || p.status === "under_review";
+                        const dl         = p.payment_deadline ? new Date(p.payment_deadline) : null;
+                        const msLeft     = dl ? dl.getTime() - Date.now() : null;
+                        const isExpired  = dl && msLeft <= 0;
+                        const isUrgent   = dl && msLeft > 0 && msLeft < 3 * 3600 * 1000;
+                        const isWarning  = dl && msLeft > 0 && msLeft < 12 * 3600 * 1000;
+
+                        return (
+                          <tr key={p.id} className={`transition-colors ${
+                            isPending && isExpired  ? "bg-red-50/70 hover:bg-red-50"       :
+                            isPending && isUrgent   ? "bg-orange-50/70 hover:bg-orange-50" :
+                            isPending && isWarning  ? "bg-amber-50/50 hover:bg-amber-50"   :
+                            isPending               ? "bg-amber-50/30 hover:bg-amber-50"   :
+                                                      "hover:bg-gray-50"
+                          }`}>
+                            <td className="table-cell font-mono text-xs text-primary-600">{p.payment_code}</td>
+                            <td className="table-cell">
+                              <div className="flex items-center gap-2">
+                                <div className="w-7 h-7 rounded-full bg-primary-100 flex items-center justify-center text-primary-700 font-bold text-xs flex-shrink-0">
+                                  {p.user_name?.[0]?.toUpperCase()}
+                                </div>
+                                <div>
+                                  <p className="font-medium text-gray-800">{p.user_name}</p>
+                                  <p className="text-xs text-gray-400">{p.user_email}</p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="table-cell">
+                              <p className="truncate max-w-[130px] font-medium">{p.property_title}</p>
+                              <p className="text-xs text-gray-400">{p.booking_code}</p>
+                            </td>
+                            <td className="table-cell capitalize font-medium">{p.method?.replace("_"," ")}</td>
+                            <td className="table-cell font-bold text-primary-700">{formatETB(p.amount)}</td>
+                            <td className="table-cell">
+                              <span className={statusBadge(p.status)}>{p.status?.replace("_"," ")}</span>
+                              {isPending && (
+                                <p className="text-[10px] text-amber-600 font-bold mt-0.5 animate-pulse">⏳ Needs review</p>
+                              )}
+                            </td>
+                            <td className="table-cell">
+                              {isPending && dl ? (
+                                <DeadlineTimer deadline={dl} compact />
+                              ) : (
+                                <span className="text-xs text-gray-300">—</span>
+                              )}
+                            </td>
+                            <td className="table-cell text-right">
+                              <button onClick={() => openReview(p)}
+                                className={`flex items-center gap-1 text-xs font-bold ml-auto px-2.5 py-1.5 rounded-lg transition-colors ${
+                                  isPending && isExpired  ? "bg-red-100 text-red-700 hover:bg-red-200"       :
+                                  isPending && isUrgent   ? "bg-orange-100 text-orange-700 hover:bg-orange-200" :
+                                  isPending               ? "bg-primary-50 text-primary-600 hover:bg-primary-100" :
+                                                            "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                                }`}>
+                                <Eye size={13} />
+                                {isPending && isExpired ? "Overdue!" : isPending && isUrgent ? "Urgent!" : "Review"}
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            );
+          })()
         )}
 
         {/* ════ BOOKINGS TAB ════ */}
@@ -723,7 +795,13 @@ export default function OwnerDashboardPage() {
 
               {/* Verification Checklist */}
               {(selected.status === "pending" || selected.status === "under_review") && (
-                <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+                <>
+                  {/* Deadline reminder inside the review modal */}
+                  {selected.payment_deadline && (
+                    <DeadlineTimer deadline={selected.payment_deadline} />
+                  )}
+
+                  <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
                   <p className="text-sm font-black text-blue-900 mb-2.5 flex items-center gap-2">🔍 Verification Checklist</p>
                   <ul className="space-y-2 text-xs text-blue-800">
                     {[
@@ -740,6 +818,7 @@ export default function OwnerDashboardPage() {
                     ))}
                   </ul>
                 </div>
+                </>
               )}
 
               {/* Remarks */}
